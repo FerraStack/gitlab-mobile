@@ -8,6 +8,8 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -264,6 +266,7 @@ fun NotificationSettingsScreen(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationDiagnosticsScreen(
   diagnostics: NotificationDiagnostics?,
@@ -292,12 +295,13 @@ fun NotificationDiagnosticsScreen(
             FindingRow(finding)
           }
         }
-        Row(
+        // A flow row: at a large font size the second button wraps below the first.
+        FlowRow(
           modifier = Modifier.fillMaxWidth().padding(horizontal = GlSpace.margin, vertical = GlSpace.tight),
-          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(GlSpace.tight),
+          verticalArrangement = Arrangement.spacedBy(GlSpace.tight),
         ) {
           GlButton(text = "Check now", onClick = onCheckNow, loading = checking, icon = Icons.Outlined.Refresh, modifier = Modifier.testTag("check_now"))
-          Spacer(Modifier.width(GlSpace.tight))
           GlButton(text = "Android settings", onClick = onOpenSystemSettings, kind = GlButtonKind.Secondary)
         }
       }

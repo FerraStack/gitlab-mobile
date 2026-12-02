@@ -440,7 +440,8 @@ fun GlButton(
       Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
       Spacer(Modifier.width(8.dp))
     }
-    Text(text = text, style = Gl.type.label, color = tint, maxLines = 1)
+    // A long label or a large font wraps to a second line instead of being cut off mid-word.
+    Text(text = text, style = Gl.type.label, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
   }
 }
 
@@ -584,7 +585,7 @@ fun ErrorState(message: String, onRetry: (() -> Unit)?, modifier: Modifier = Mod
   ) {
     IconTile(icon = Icons.Outlined.ErrorOutline, tint = Gl.colors.danger, background = Gl.colors.dangerBg)
     Spacer(Modifier.height(16.dp))
-    Text("Unable to load", style = Gl.type.sectionTitle, color = Gl.colors.textPrimary)
+    Text("Unable to load", style = Gl.type.sectionTitle, color = Gl.colors.textPrimary, textAlign = TextAlign.Center)
     Spacer(Modifier.height(6.dp))
     Text(message, style = Gl.type.bodySmall, color = Gl.colors.textSecondary, textAlign = TextAlign.Center)
     if (onRetry != null) {

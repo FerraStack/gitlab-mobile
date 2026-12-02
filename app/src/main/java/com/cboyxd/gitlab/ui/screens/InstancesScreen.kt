@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -57,6 +58,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -106,7 +110,9 @@ fun InstancesScreen(
   onOpenSecurity: () -> Unit = {},
 ) {
   var showAdd by rememberSaveable { mutableStateOf(false) }
-  var pendingRemoval by remember { mutableStateOf<GitLabInstance?>(null) }
+  // Kept by id so the confirmation survives a rotation; the account itself is looked up again.
+  var pendingRemovalId by rememberSaveable { mutableStateOf<String?>(null) }
+  val pendingRemoval = savedInstances.firstOrNull { it.id == pendingRemovalId }
 
   LaunchedEffect(openAddOnStart) {
     if (openAddOnStart) {
@@ -171,13 +177,18 @@ fun InstancesScreen(
                   GlIconAction(
                     icon = Icons.Outlined.DeleteOutline,
                     contentDescription = "Remove ${instance.name}",
-                    onClick = { pendingRemoval = instance },
+                    onClick = { pendingRemovalId = instance.id },
                     tint = Gl.colors.textSecondary,
                   )
                 },
                 onClick = if (active) null else ({ onSwitchInstance(instance.id) }),
                 onClickLabel = "Switch to ${instance.name}",
-                modifier = Modifier.testTag("instance_row_${instance.id}"),
+                // The row is one accessibility node, so the remove button inside it is offered as an action.
+                modifier = Modifier
+                  .testTag("instance_row_${instance.id}")
+                  .semantics {
+                    customActions = listOf(CustomAccessibilityAction("Remove ${instance.name}") { pendingRemovalId = instance.id; true })
+                  },
               )
             }
           }
@@ -218,7 +229,7 @@ fun InstancesScreen(
 
   pendingRemoval?.let { instance ->
     AlertDialog(
-      onDismissRequest = { pendingRemoval = null },
+      onDismissRequest = { pendingRemovalId = null },
       containerColor = Gl.colors.surface,
       title = { Text("Remove ${instance.name}?", style = Gl.type.sectionTitle, color = Gl.colors.textPrimary) },
       text = {
@@ -233,13 +244,13 @@ fun InstancesScreen(
           text = "Sign out",
           kind = GlButtonKind.Danger,
           onClick = {
-            pendingRemoval = null
+            pendingRemovalId = null
             onDeleteInstance(instance.id)
           },
         )
       },
       dismissButton = {
-        GlButton(text = "Cancel", kind = GlButtonKind.Ghost, onClick = { pendingRemoval = null })
+        GlButton(text = "Cancel", kind = GlButtonKind.Ghost, onClick = { pendingRemovalId = null })
       },
     )
   }
@@ -484,6 +495,7 @@ private fun AddServerSheet(
               }
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             colors = fieldColors,
             modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).testTag("instance_token_input"),
           )
@@ -508,6 +520,7 @@ private fun AddServerSheet(
             singleLine = true,
             enabled = !busy,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             colors = fieldColors,
             modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).testTag("oauth_client_id_input"),
           )
@@ -555,6 +568,7 @@ private fun AddServerSheet(
               }
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             colors = fieldColors,
             modifier = Modifier.fillMaxWidth().testTag("instance_password_input"),
           )
@@ -568,6 +582,7 @@ private fun AddServerSheet(
               singleLine = true,
               enabled = !busy,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+              keyboardActions = KeyboardActions(onDone = { submit() }),
               colors = fieldColors,
               modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).testTag("two_factor_input"),
             )

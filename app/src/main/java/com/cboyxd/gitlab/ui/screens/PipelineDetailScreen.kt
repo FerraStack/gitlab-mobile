@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -429,88 +430,98 @@ fun JobDetailScreen(
     when {
       job == null && state.job.error != null -> FullScreenState { ErrorState(state.job.error, onRetryLoad) }
       job == null -> FullScreenState { LoadingState(label = "Loading job") }
-      else -> {
-        Column(modifier = Modifier.padding(GlSpace.margin)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            PipelineStatusBadge(job.status)
-            job.duration?.toLong()?.takeIf { it > 0 }?.let {
-              Spacer(Modifier.width(GlSpace.tight))
-              Text(formatDuration(it), style = Gl.type.numeric, color = c.textSecondary)
+      // On a short screen (a phone in landscape) the status block, failure text and buttons could
+      // fill the window and leave no room for the log, so the block scrolls within a cap there.
+      else -> BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val headerCap = if (maxHeight < JOB_HEADER_CAP_BELOW) maxHeight * 0.5f else maxHeight
+        Column(Modifier.fillMaxSize()) {
+          Column(Modifier.heightIn(max = headerCap).verticalScroll(rememberScrollState())) {
+            Column(modifier = Modifier.padding(GlSpace.margin)) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                PipelineStatusBadge(job.status)
+                job.duration?.toLong()?.takeIf { it > 0 }?.let {
+                  Spacer(Modifier.width(GlSpace.tight))
+                  Text(formatDuration(it), style = Gl.type.numeric, color = c.textSecondary)
+                }
+                if (job.allowFailure) {
+                  Spacer(Modifier.width(GlSpace.tight))
+                  GlBadge("Allowed to fail")
+                }
+                Spacer(Modifier.weight(1f))
+                if (job.status in ACTIVE_STATUSES) {
+                  CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp).semantics { contentDescription = "Refreshes while running" },
+                    strokeWidth = 1.5.dp,
+                    color = c.textTertiary,
+                  )
+                }
+              }
+              val facts = listOfNotNull(
+                job.runner?.description?.takeIf { it.isNotBlank() }?.let { "Runner $it" },
+                job.startedAt?.takeIf { it.isNotBlank() }?.let { "started ${formatGitLabTime(it)}" },
+                job.finishedAt?.takeIf { it.isNotBlank() }?.let { "finished ${formatGitLabTime(it)}" },
+                job.coverage?.let { "coverage ${"%.1f".format(it)}%" },
+              )
+              if (facts.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(facts.joinToString(" · "), style = Gl.type.meta, color = c.textSecondary)
+              }
+              if (job.status == "failed" && !job.failureReason.isNullOrBlank()) {
+                Spacer(Modifier.height(GlSpace.tight))
+                InlineError(message = humanFailure(job.failureReason))
+              }
+              if (canWrite) {
+                when (job.status) {
+                  "failed", "canceled", "success" -> {
+                    Spacer(Modifier.height(GlSpace.tight))
+                    GlButton(text = "Retry job", onClick = onRetryJob, kind = GlButtonKind.Secondary, loading = state.busy, icon = Icons.Outlined.Refresh)
+                  }
+                  "manual" -> {
+                    Spacer(Modifier.height(GlSpace.tight))
+                    GlButton(
+                      text = "Run job",
+                      onClick = onPlayJob,
+                      loading = state.busy,
+                      icon = Icons.Outlined.PlayArrow,
+                      modifier = Modifier.testTag("run_job"),
+                    )
+                  }
+                  in JOB_ACTIVE -> {
+                    Spacer(Modifier.height(GlSpace.tight))
+                    GlButton(
+                      text = "Cancel job",
+                      onClick = onCancelJob,
+                      kind = GlButtonKind.Danger,
+                      loading = state.busy,
+                      icon = Icons.Outlined.Close,
+                      modifier = Modifier.testTag("cancel_job"),
+                    )
+                  }
+                }
+              }
             }
-            if (job.allowFailure) {
-              Spacer(Modifier.width(GlSpace.tight))
-              GlBadge("Allowed to fail")
-            }
-            Spacer(Modifier.weight(1f))
-            if (job.status in ACTIVE_STATUSES) {
-              CircularProgressIndicator(
-                modifier = Modifier.size(14.dp).semantics { contentDescription = "Refreshes while running" },
-                strokeWidth = 1.5.dp,
-                color = c.textTertiary,
+            // Public projects' artifacts download without signing in, so guests get the button too.
+            job.artifactsFile?.let { artifacts ->
+              GlButton(
+                text = "Download artifacts · ${formatBytes(artifacts.size)}",
+                onClick = { onDownloadArtifacts(artifactsFileName(job, artifacts.filename)) },
+                kind = GlButtonKind.Secondary,
+                loading = state.busy,
+                icon = Icons.Outlined.Download,
+                modifier = Modifier.padding(start = GlSpace.margin, end = GlSpace.margin, bottom = GlSpace.margin).testTag("download_artifacts"),
               )
             }
           }
-          val facts = listOfNotNull(
-            job.runner?.description?.takeIf { it.isNotBlank() }?.let { "Runner $it" },
-            job.startedAt?.takeIf { it.isNotBlank() }?.let { "started ${formatGitLabTime(it)}" },
-            job.finishedAt?.takeIf { it.isNotBlank() }?.let { "finished ${formatGitLabTime(it)}" },
-            job.coverage?.let { "coverage ${"%.1f".format(it)}%" },
-          )
-          if (facts.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(facts.joinToString(" · "), style = Gl.type.meta, color = c.textSecondary)
-          }
-          if (job.status == "failed" && !job.failureReason.isNullOrBlank()) {
-            Spacer(Modifier.height(GlSpace.tight))
-            InlineError(message = humanFailure(job.failureReason))
-          }
-          if (canWrite) {
-            when (job.status) {
-              "failed", "canceled", "success" -> {
-                Spacer(Modifier.height(GlSpace.tight))
-                GlButton(text = "Retry job", onClick = onRetryJob, kind = GlButtonKind.Secondary, loading = state.busy, icon = Icons.Outlined.Refresh)
-              }
-              "manual" -> {
-                Spacer(Modifier.height(GlSpace.tight))
-                GlButton(
-                  text = "Run job",
-                  onClick = onPlayJob,
-                  loading = state.busy,
-                  icon = Icons.Outlined.PlayArrow,
-                  modifier = Modifier.testTag("run_job"),
-                )
-              }
-              in JOB_ACTIVE -> {
-                Spacer(Modifier.height(GlSpace.tight))
-                GlButton(
-                  text = "Cancel job",
-                  onClick = onCancelJob,
-                  kind = GlButtonKind.Danger,
-                  loading = state.busy,
-                  icon = Icons.Outlined.Close,
-                  modifier = Modifier.testTag("cancel_job"),
-                )
-              }
-            }
-          }
+          GlDivider()
+          JobLog(state = state, onRetryLoad = onRetryLoad, modifier = Modifier.weight(1f))
         }
-        // Public projects' artifacts download without signing in, so guests get the button too.
-        job.artifactsFile?.let { artifacts ->
-          GlButton(
-            text = "Download artifacts · ${formatBytes(artifacts.size)}",
-            onClick = { onDownloadArtifacts(artifactsFileName(job, artifacts.filename)) },
-            kind = GlButtonKind.Secondary,
-            loading = state.busy,
-            icon = Icons.Outlined.Download,
-            modifier = Modifier.padding(start = GlSpace.margin, end = GlSpace.margin, bottom = GlSpace.margin).testTag("download_artifacts"),
-          )
-        }
-        GlDivider()
-        JobLog(state = state, onRetryLoad = onRetryLoad, modifier = Modifier.weight(1f))
       }
     }
   }
 }
+
+/** Below this much room under the top bar, the job's status block is capped at half of it. */
+private val JOB_HEADER_CAP_BELOW = 400.dp
 
 @Composable
 private fun JobLog(state: JobDetailState, onRetryLoad: () -> Unit, modifier: Modifier = Modifier) {

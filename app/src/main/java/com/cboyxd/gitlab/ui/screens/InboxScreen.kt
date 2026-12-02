@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -151,7 +152,7 @@ fun InboxScreen(
   val unread = state.unreadCount
   val filter = state.inboxFilter
   val typeFilter = state.inboxTypeFilter
-  var confirmMarkAll by remember { mutableStateOf(false) }
+  var confirmMarkAll by rememberSaveable { mutableStateOf(false) }
   val visible = feed.data.filter { n ->
     val matchesShow = when (filter) {
       InboxFilter.ALL -> true

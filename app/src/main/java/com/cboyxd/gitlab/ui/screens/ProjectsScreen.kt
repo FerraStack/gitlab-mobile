@@ -273,7 +273,7 @@ private fun ProjectRow(
 }
 
 /** GitHub's starred yellow; only the filled star uses it. */
-private val StarYellow = androidx.compose.ui.graphics.Color(0xFFE3B341)
+internal val StarYellow = androidx.compose.ui.graphics.Color(0xFFE3B341)
 
 @Composable
 private fun NewProjectDialog(

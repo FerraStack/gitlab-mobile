@@ -34,6 +34,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -265,13 +266,16 @@ internal fun DetailReactionChip(
   selected: Boolean = false,
   enabled: Boolean = true,
   onClick: (() -> Unit)? = null,
+  modifier: Modifier = Modifier,
 ) {
   val c = Gl.colors
   val bg = if (selected) c.accentBg else c.surface2
   val border = if (selected) c.accent else c.border
   val fg = if (selected) c.accent else c.textPrimary
   Row(
-    modifier = Modifier
+    modifier = modifier
+      // Keeps the pill small but its touch target at 48dp (only when it can be tapped).
+      .then(if (onClick != null) Modifier.minimumInteractiveComponentSize() else Modifier)
       .clip(CircleShape)
       .background(bg)
       .border(1.dp, border, CircleShape)
@@ -373,7 +377,8 @@ internal fun ReactionRow(
   FlowRow(
     modifier = modifier,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
+    // Tappable chips already reserve a 48dp touch row, so they need no extra gap between rows.
+    verticalArrangement = Arrangement.spacedBy(if (showPicker) 0.dp else 6.dp),
   ) {
     reactions.forEach { reaction ->
       val busy = "$keyPrefix:${reaction.name}" in busyKeys
@@ -388,18 +393,20 @@ internal fun ReactionRow(
         selected = reaction.reactedByMe,
         enabled = canReact && onToggle != null && !busy,
         onClick = if (canReact && onToggle != null) ({ onToggle(reaction.name) }) else null,
+        modifier = Modifier.testTag("${keyPrefix}_reaction_${reaction.name}"),
       )
     }
     if (showPicker) {
       Box {
         Row(
           modifier = Modifier
+            .testTag("${keyPrefix}_add_reaction")
+            .minimumInteractiveComponentSize()
             .clip(CircleShape)
             .background(c.surface2)
             .border(1.dp, c.border, CircleShape)
             .clickable(role = Role.Button, onClickLabel = "Add reaction") { pickerOpen = true }
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-            .testTag("${keyPrefix}_add_reaction"),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Icon(

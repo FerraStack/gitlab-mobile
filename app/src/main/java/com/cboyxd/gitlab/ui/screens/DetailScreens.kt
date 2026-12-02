@@ -1465,8 +1465,8 @@ private fun FilesChangedPage(
   var viewedPaths by rememberSaveable(state.projectId, state.iid, stateSaver = boundedStringSetSaver()) { mutableStateOf(emptySet<String>()) }
   var selectedPath by rememberSaveable(state.projectId, state.iid) { mutableStateOf<String?>(null) }
   val (options, changeOptions) = rememberDiffDisplayOptions()
-  var showingOptions by remember { mutableStateOf(false) }
-  var pickingFile by remember { mutableStateOf(false) }
+  var showingOptions by rememberSaveable { mutableStateOf(false) }
+  var pickingFile by rememberSaveable { mutableStateOf(false) }
   val scrollStates = remember(diffs.data) { mutableMapOf<Int, ScrollState>() }
   val listState = rememberLazyListState()
   val scope = rememberCoroutineScope()
@@ -1971,12 +1971,12 @@ private fun PeopleList(users: List<GitLabUser>, onOpenUser: (GitLabUser) -> Unit
         modifier = Modifier
           .clip(RoundedCornerShape(GlRadius.chip))
           .clickable(role = Role.Button, onClickLabel = "Open profile of $name") { onOpenUser(user) }
-          .defaultMinSize(minHeight = 40.dp)
+          .defaultMinSize(minHeight = GlSpace.touch)
           .padding(end = 4.dp),
       ) {
         Avatar(user.avatarUrl, name, 24.dp)
         Spacer(Modifier.width(6.dp))
-        Text(name, style = Gl.type.bodySmall, color = Gl.colors.textPrimary, maxLines = 1)
+        Text(name, style = Gl.type.bodySmall, color = Gl.colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
       }
     }
   }
@@ -2358,6 +2358,7 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
  * Under a thread: reply, and resolve or reopen it when GitLab lets threads be resolved. Resolved
  * notes already carry their own "Resolved" badge.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ThreadActions(
   discussion: GitLabDiscussion,
@@ -2369,9 +2370,10 @@ private fun ThreadActions(
   val c = Gl.colors
   val resolved = discussion.resolved
   if (!canWrite) return
-  Row(
+  // A flow row, so at a large font size "Resolve thread" moves below "Reply" instead of running off the edge.
+  FlowRow(
     modifier = Modifier.fillMaxWidth().padding(start = GlSpace.margin, end = GlSpace.margin, bottom = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
+    verticalArrangement = Arrangement.spacedBy(4.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     GlButton("Reply", onClick = onReply, kind = GlButtonKind.Ghost, icon = Icons.Outlined.ChatBubbleOutline, modifier = Modifier.testTag("reply_${discussion.id}"))

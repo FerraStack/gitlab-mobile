@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -232,6 +236,8 @@ fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
     // Exposes test tags as resource ids so UI Automator (and screenshot redaction) can find them.
     modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
     containerColor = c.bg,
+    // Keeps content out from under a display cutout in landscape, not only under the system bars.
+    contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     snackbarHost = {
       SnackbarHost(snackbarHostState) { data ->
         Snackbar(
@@ -273,7 +279,9 @@ fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
       }
     },
   ) { innerPadding ->
-    Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+    // Scaffold does not consume what it pads; without this a screen's own navigationBarsPadding()
+    // or imePadding() would add the same inset a second time.
+    Row(modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
       if (showTopNav && useRail) {
         NavigationRail(
           containerColor = c.surface,
