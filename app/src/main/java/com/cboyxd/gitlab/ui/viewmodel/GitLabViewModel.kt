@@ -1190,6 +1190,7 @@ class GitLabViewModel(
     }
   }
 
+  /** Explicit reopening of the dialog: drops a finished result, never a request in flight. */
   fun clearCreateProjectResult() {
     _uiState.update {
       if (it.createProjectSubmission == FormSubmission.Pending) it
@@ -1197,8 +1198,19 @@ class GitLabViewModel(
     }
   }
 
+  /** An edit may only discard a failure. Success stays terminal for the dialog that observes it. */
+  fun clearCreateProjectFailure() {
+    _uiState.update {
+      if (it.createProjectSubmission is FormSubmission.Failed) it.copy(createProjectSubmission = FormSubmission.Idle)
+      else it
+    }
+  }
+
   fun createProject(name: String, description: String, visibility: String) {
-    if (_uiState.value.createProjectSubmission == FormSubmission.Pending) return
+    // Accept a request only from Idle or Failed: after Succeeded the dialog is about to close, and a
+    // queued second tap must not create a second project.
+    val current = _uiState.value.createProjectSubmission
+    if (current == FormSubmission.Pending || current == FormSubmission.Succeeded) return
     _uiState.update { it.copy(createProjectSubmission = FormSubmission.Pending) }
     session.launch {
       api { repository.createProject(it, name.trim(), description, visibility) }.fold(

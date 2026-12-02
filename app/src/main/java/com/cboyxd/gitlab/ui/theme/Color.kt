@@ -68,6 +68,8 @@ data class GlColors(
   val link: Color,
   /** 1px outline around images: pure black or white at 10%, never a tinted neutral. */
   val imageOutline: Color,
+  /** Filled star of a starred project; holds 3:1 against bg, sunken and surface2 in both themes. */
+  val star: Color,
 )
 
 /** Tile fills behind navigation icons, the same in both themes; light tiles take dark glyphs for 3:1+ contrast. */
@@ -134,6 +136,7 @@ val LightGlColors = GlColors(
   diffHunkBg = Color(0xFFE9F3FC),
   link = Color(0xFF1F75CB),
   imageOutline = Color(0x1A000000),
+  star = Color(0xFFA97400),
 )
 
 val DarkGlColors = GlColors(
@@ -180,6 +183,7 @@ val DarkGlColors = GlColors(
   diffHunkBg = Color(0xFF14283F),
   link = Color(0xFF63A6E9),
   imageOutline = Color(0x1AFFFFFF),
+  star = Color(0xFFE3B341),
 )
 
 val LocalGlColors = staticCompositionLocalOf { LightGlColors }

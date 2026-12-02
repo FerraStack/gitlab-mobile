@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -340,21 +341,33 @@ class FeatureLogicTest {
     val h = Harness(dispatcher) { instance }
     val pipeline = PipelineFeature(h.host)
 
-    // runPipeline failure returns message to callback and does not navigate
+    // runPipeline failure keeps the form open with the message, retry enabled, and does not navigate
+    h.state.update { it.copy(backStack = listOf(ScreenDestination.RunPipeline(1))) }
     failAction.set(true)
-    var runError: String? = null
-    pipeline.runPipeline(1, "main") { runError = it }
-    awaitCondition("runPipeline error") { runError != null }
-    assertTrue(runError!!.contains("can't run pipelines"))
+    var startedCalls = 0
+    pipeline.runPipeline(1, "main") { startedCalls++; true }
+    assertEquals(FormSubmission.Pending, h.state.value.runPipelineSubmission)
+    awaitCondition("runPipeline error") { h.state.value.runPipelineSubmission is FormSubmission.Failed }
+    assertTrue((h.state.value.runPipelineSubmission as FormSubmission.Failed).message.contains("can't run pipelines"))
+    assertEquals(1L, h.state.value.runPipelineProjectId)
+    assertEquals(0, startedCalls)
     assertTrue(h.navigated.isEmpty())
 
-    // runPipeline success opens PipelineDetail
+    // a retry after the failure succeeds: the callback may pop the form, then the pipeline opens
     failAction.set(false)
-    var runOk: String? = "pending"
-    pipeline.runPipeline(1, "release") { runOk = it }
-    awaitCondition("runPipeline ok") { runOk != "pending" }
-    assertNull(runOk)
+    pipeline.runPipeline(1, "release") { startedCalls++; true }
+    awaitCondition("runPipeline ok") { h.navigated.isNotEmpty() }
+    assertEquals(1, startedCalls)
+    assertEquals(FormSubmission.Idle, h.state.value.runPipelineSubmission)
+    assertNull(h.state.value.runPipelineProjectId)
     assertEquals(listOf(ScreenDestination.PipelineDetail(1, 99)), h.navigated)
+
+    // success where the form is no longer current: the callback declines and nothing opens
+    h.navigated.clear()
+    pipeline.runPipeline(1, "release") { startedCalls++; false }
+    awaitCondition("runPipeline declined") { startedCalls == 2 }
+    runCurrent()
+    assertTrue(h.navigated.isEmpty())
 
     // Load pipeline, play manual job, cancel running pipeline
     try {

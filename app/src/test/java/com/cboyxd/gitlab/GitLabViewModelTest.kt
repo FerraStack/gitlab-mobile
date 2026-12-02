@@ -54,6 +54,7 @@ class GitLabViewModelTest {
   private val todosFetchCount = AtomicInteger(0)
   @Volatile private var issueGate: CountDownLatch? = null
   @Volatile private var submissionGate: CountDownLatch? = null
+  private val gateWatchdogExpired = AtomicBoolean(false)
   private val createRequests = AtomicInteger()
   private val runRequests = AtomicInteger()
 
@@ -82,13 +83,13 @@ class GitLabViewModelTest {
           path.endsWith("/api/v4/user/status") -> json("""{"message":"Focused"}""")
           request.method == "POST" && path.endsWith("/api/v4/projects") -> {
             val attempt = createRequests.incrementAndGet()
-            submissionGate?.await(5, TimeUnit.SECONDS)
+            holdSubmission()
             if (attempt == 1) json("""{"message":"Name is already taken"}""").setResponseCode(400)
             else json("""{"id":75,"name":"rocket","path_with_namespace":"org/rocket"}""").setResponseCode(201)
           }
           request.method == "POST" && path.endsWith("/api/v4/projects/1/pipeline") -> {
             val attempt = runRequests.incrementAndGet()
-            submissionGate?.await(5, TimeUnit.SECONDS)
+            holdSubmission()
             if (attempt == 1) json("""{"message":"Reference not found"}""").setResponseCode(400)
             else json("""{"id":99,"project_id":1,"status":"success","ref":"main"}""").setResponseCode(201)
           }
@@ -197,6 +198,16 @@ class GitLabViewModelTest {
     server.shutdown()
     store.resetAll()
     WidgetStore.clear(app)
+    assertFalse("A held server reply was released by the watchdog, not by the test", gateWatchdogExpired.get())
+  }
+
+  /**
+   * Holds the server reply until the test releases the gate. The long watchdog only guards a hung
+   * run; its expiry is recorded and fails [tearDown], never silently releasing the reply.
+   */
+  private fun holdSubmission() {
+    val gate = submissionGate ?: return
+    if (!gate.await(60, TimeUnit.SECONDS)) gateWatchdogExpired.set(true)
   }
 
   private fun json(body: String) = MockResponse().addHeader("Content-Type", "application/json").setBody(body)
@@ -236,6 +247,36 @@ class GitLabViewModelTest {
     awaitUntil { vm.uiState.value.createProjectSubmission == FormSubmission.Succeeded }
     assertEquals(2, createRequests.get())
     assertEquals(75L, vm.uiState.value.projects.data.first().id)
+
+    // Success stays terminal for the dialog that observes it: stale callbacks neither POST nor discard it.
+    vm.createProject("again", "", "public")
+    vm.clearCreateProjectFailure()
+    assertEquals(FormSubmission.Succeeded, vm.uiState.value.createProjectSubmission)
+    assertEquals(2, createRequests.get())
+
+    // Only an explicit reopening clears it, and then a new request is accepted.
+    vm.clearCreateProjectResult()
+    assertEquals(FormSubmission.Idle, vm.uiState.value.createProjectSubmission)
+    vm.createProject("again", "", "public")
+    awaitUntil { createRequests.get() == 3 }
+    awaitUntil { vm.uiState.value.createProjectSubmission == FormSubmission.Succeeded }
+  }
+
+  @Test
+  fun `editing the name clears a create failure but not a request in flight`() {
+    val vm = createBootstrappedViewModel()
+    val gate = CountDownLatch(1).also { submissionGate = it }
+
+    vm.createProject("rocket", "", "private")
+    awaitUntil { createRequests.get() == 1 }
+    vm.clearCreateProjectFailure()
+    vm.clearCreateProjectResult()
+    assertEquals(FormSubmission.Pending, vm.uiState.value.createProjectSubmission)
+    gate.countDown()
+    awaitUntil { vm.uiState.value.createProjectSubmission is FormSubmission.Failed }
+
+    vm.clearCreateProjectFailure()
+    assertEquals(FormSubmission.Idle, vm.uiState.value.createProjectSubmission)
   }
 
   @Test

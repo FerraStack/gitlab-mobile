@@ -165,4 +165,29 @@ class RunPipelineTest {
 
   @Test fun form_light() = capture(dark = false)
   @Test fun form_dark() = capture(dark = true)
+
+  /** The form after a rotation with the request pending, or after the request was refused. */
+  private fun captureRestored(dark: Boolean, failed: Boolean) {
+    showForm(dark = dark, delayed = true)
+    settle()
+    rule.onNodeWithTag("pipeline_ref").performTextReplacement("release/1.5")
+    settle()
+    rule.onNodeWithTag("run_pipeline_confirm").performClick()
+    settle()
+    rule.mainClock.autoAdvance = true
+    restoration.emulateSavedInstanceStateRestore()
+    settle()
+    if (failed) {
+      rule.runOnIdle { submission = FormSubmission.Failed("Reference not found") }
+      settle()
+      rule.onNodeWithText("Reference not found").assertExists()
+    }
+    val state = if (failed) "restored_failed" else "restored_pending"
+    rule.onRoot().captureRoboImage(filePath = "src/test/screenshots/run_pipeline_${state}_${if (dark) "dark" else "light"}.png")
+  }
+
+  @Test fun restored_pending_light() = captureRestored(dark = false, failed = false)
+  @Test fun restored_pending_dark() = captureRestored(dark = true, failed = false)
+  @Test fun restored_failed_light() = captureRestored(dark = false, failed = true)
+  @Test fun restored_failed_dark() = captureRestored(dark = true, failed = true)
 }

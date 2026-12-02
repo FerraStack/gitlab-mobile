@@ -620,6 +620,7 @@ private fun Destination(
             createProjectSubmission = uiState.createProjectSubmission,
             onCreateProject = viewModel::createProject,
             onClearCreateProjectResult = viewModel::clearCreateProjectResult,
+            onClearCreateProjectFailure = viewModel::clearCreateProjectFailure,
             onAddServer = addServer,
             onBack = null,
           )

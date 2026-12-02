@@ -28,6 +28,8 @@ import com.cboyxd.gitlab.data.model.GitLabUser
 import com.cboyxd.gitlab.ui.components.ErrorState
 import com.cboyxd.gitlab.ui.screens.IssueDetailScreen
 import com.cboyxd.gitlab.ui.screens.MergeRequestDetailScreen
+import com.cboyxd.gitlab.ui.screens.ProjectDetailScreen
+import com.cboyxd.gitlab.ui.components.MarkdownContext
 import com.cboyxd.gitlab.ui.screens.ProjectsScreen
 import com.cboyxd.gitlab.ui.theme.GitLabTheme
 import com.cboyxd.gitlab.ui.theme.Gl
@@ -170,6 +172,7 @@ class UiAuditVisualStatesTest {
           createProjectSubmission = FormSubmission.Idle,
           onCreateProject = { _, _, _ -> },
           onClearCreateProjectResult = {},
+          onClearCreateProjectFailure = {},
           onAddServer = {},
           onBack = null,
         )
@@ -179,6 +182,32 @@ class UiAuditVisualStatesTest {
     capture("projects_starred_row", dark)
     star.performClick()
     assertEquals(listOf(1L), toggled)
+  }
+
+  private fun captureStarDetail(dark: Boolean, starred: Boolean) {
+    val toggled = mutableListOf<Long>()
+    val rocket = Fakes.projects.first().copy(isStarred = starred)
+    rule.setContent {
+      GitLabTheme(darkTheme = dark, reducedMotion = true) {
+        ProjectDetailScreen(
+          state = Fakes.projectState().copy(project = Loadable(rocket, loaded = true)),
+          pendingStar = false,
+          canWrite = true,
+          markdown = MarkdownContext(),
+          onBack = {},
+          onRetry = {},
+          onToggleStar = { toggled += it },
+          onOpenSection = {},
+          onOpenCode = {},
+          onOpenRelease = {},
+          onOpenInBrowser = {},
+        )
+      }
+    }
+    val star = rule.onNodeWithContentDescription(if (starred) "Unstar project" else "Star project").assertIsDisplayed()
+    capture("project_star_${if (starred) "starred" else "unstarred"}", dark)
+    star.performClick()
+    assertEquals(listOf(rocket.id), toggled)
   }
 
   private fun theme(dark: Boolean) = if (dark) "dark" else "light"
@@ -196,4 +225,8 @@ class UiAuditVisualStatesTest {
   @Test fun wrapped_error_dark() = captureError(dark = true)
   @Test fun starred_list_row_light() = captureStar(dark = false)
   @Test fun starred_list_row_dark() = captureStar(dark = true)
+  @Test fun project_star_starred_light() = captureStarDetail(dark = false, starred = true)
+  @Test fun project_star_starred_dark() = captureStarDetail(dark = true, starred = true)
+  @Test fun project_star_unstarred_light() = captureStarDetail(dark = false, starred = false)
+  @Test fun project_star_unstarred_dark() = captureStarDetail(dark = true, starred = false)
 }

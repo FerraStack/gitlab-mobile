@@ -508,7 +508,7 @@ private fun ProjectHeader(
           on = Icons.Outlined.Star,
           off = Icons.Outlined.StarOutline,
           contentDescription = "",
-          tintOn = StarYellow,
+          tintOn = c.star,
           tintOff = if (canWrite) c.textPrimary else c.textTertiary,
         )
       }

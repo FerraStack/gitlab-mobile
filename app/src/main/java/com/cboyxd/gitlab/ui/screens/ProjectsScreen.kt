@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -107,12 +111,18 @@ fun ProjectsScreen(
   createProjectSubmission: FormSubmission,
   onCreateProject: (name: String, description: String, visibility: String) -> Unit,
   onClearCreateProjectResult: () -> Unit,
+  onClearCreateProjectFailure: () -> Unit,
   onAddServer: () -> Unit,
   onBack: (() -> Unit)?,
   modifier: Modifier = Modifier,
 ) {
   var filter by rememberSaveable { mutableStateOf(ProjectFilter.ALL) }
   var showCreate by rememberSaveable { mutableStateOf(false) }
+  // Every explicit opening starts from a clean result; a finished one is otherwise kept for the dialog that observes it.
+  val openCreate = {
+    onClearCreateProjectResult()
+    showCreate = true
+  }
   val searching = !searchQuery.isNullOrBlank() && searchResults != null
   val feed = if (searching) searchResults!! else projects
   val visible = feed.data.filter { filter.matches(it) }
@@ -121,10 +131,7 @@ fun ProjectsScreen(
     if (onBack == null) {
       GlLargeHeader(title = title) {
         if (canCreate) {
-          GlIconAction(icon = Icons.Outlined.Add, contentDescription = "New project", onClick = {
-            onClearCreateProjectResult()
-            showCreate = true
-          })
+          GlIconAction(icon = Icons.Outlined.Add, contentDescription = "New project", onClick = openCreate)
         }
       }
     } else {
@@ -201,7 +208,7 @@ fun ProjectsScreen(
                   else -> "Projects you're a member of or have starred appear here."
                 },
                 actionLabel = if (canCreate) "Create project" else null,
-                onAction = if (canCreate) ({ showCreate = true }) else null,
+                onAction = if (canCreate) openCreate else null,
               )
             }
           }
@@ -246,7 +253,7 @@ fun ProjectsScreen(
       // dismiss after its state was already saved with the modal open.
       onDismiss = { showCreate = false },
       onCreate = onCreateProject,
-      onClearResult = onClearCreateProjectResult,
+      onClearFailure = onClearCreateProjectFailure,
     )
   }
 }
@@ -269,7 +276,7 @@ private fun ProjectRow(
             on = Icons.Filled.Star,
             off = Icons.Outlined.StarOutline,
             contentDescription = if (project.isStarred) "Unstar ${project.name}" else "Star ${project.name}",
-            tintOn = StarYellow,
+            tintOn = Gl.colors.star,
             tintOff = Gl.colors.textTertiary,
           )
         }
@@ -278,15 +285,13 @@ private fun ProjectRow(
   )
 }
 
-/** GitHub's starred yellow; only the filled star uses it. */
-internal val StarYellow = androidx.compose.ui.graphics.Color(0xFFE3B341)
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NewProjectDialog(
   submission: FormSubmission,
   onDismiss: () -> Unit,
   onCreate: (name: String, description: String, visibility: String) -> Unit,
-  onClearResult: () -> Unit,
+  onClearFailure: () -> Unit,
 ) {
   var name by rememberSaveable { mutableStateOf("") }
   var description by rememberSaveable { mutableStateOf("") }
@@ -304,13 +309,14 @@ internal fun NewProjectDialog(
     containerColor = c.surface,
     title = { Text("New project", style = Gl.type.title, color = c.textPrimary) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      // Scrolls so the fields, the visibility choices and the error stay reachable above the keyboard or in landscape.
+      Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
           value = name,
           onValueChange = {
             name = it
             invalidName = false
-            onClearResult()
+            onClearFailure()
           },
           label = { Text("Name") },
           placeholder = { Text("my-project") },
@@ -329,7 +335,7 @@ internal fun NewProjectDialog(
           modifier = Modifier.fillMaxWidth(),
         )
         Text("Visibility", style = Gl.type.label, color = c.textSecondary)
-        Row(horizontalArrangement = Arrangement.spacedBy(GlSpace.tight)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(GlSpace.tight), verticalArrangement = Arrangement.spacedBy(GlSpace.tight)) {
           listOf("private" to "Private", "internal" to "Internal", "public" to "Public").forEach { (value, label) ->
             GlChip(text = label, selected = visibility == value, onClick = { if (!busy) visibility = value })
           }
