@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -256,6 +257,11 @@ class ReadmeScreenshotTest {
 
   private fun scrollToReadme() {
     rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("README.md"))
+    // Markdown is parsed off the main thread (and cached); wait until the raw "## Quick start"
+    // source has been replaced by the rendered heading so every run captures the rendered README.
+    rule.waitUntil(timeoutMillis = 5_000) {
+      rule.onAllNodesWithText("## Quick start", substring = true).fetchSemanticsNodes().isEmpty()
+    }
   }
 
   private fun openChangesTab() {
