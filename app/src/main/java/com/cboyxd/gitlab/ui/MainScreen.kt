@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -110,6 +111,7 @@ import com.cboyxd.gitlab.ui.components.GlSectionHeader
 import com.cboyxd.gitlab.ui.screens.FileViewerScreen
 import com.cboyxd.gitlab.ui.screens.RunPipelineScreen
 import com.cboyxd.gitlab.ui.screens.StorageErrorState
+import com.cboyxd.gitlab.ui.viewmodel.FormSubmission
 import com.cboyxd.gitlab.ui.viewmodel.GitLabUiState
 import com.cboyxd.gitlab.ui.viewmodel.ProjectSection
 import com.cboyxd.gitlab.ui.viewmodel.emptyFeed
@@ -232,12 +234,7 @@ fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
   val showTopNav = uiState.destination is ScreenDestination.MainTabs && uiState.bootstrapped && uiState.storageError == null
 
   CompositionLocalProvider(LocalImageAuth provides imageAuth) {
-  Scaffold(
-    // Exposes test tags as resource ids so UI Automator (and screenshot redaction) can find them.
-    modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
-    containerColor = c.bg,
-    // Keeps content out from under a display cutout in landscape, not only under the system bars.
-    contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+  AppScaffoldLayout(
     snackbarHost = {
       SnackbarHost(snackbarHostState) { data ->
         Snackbar(
@@ -278,10 +275,7 @@ fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
         }
       }
     },
-  ) { innerPadding ->
-    // Scaffold does not consume what it pads; without this a screen's own navigationBarsPadding()
-    // or imePadding() would add the same inset a second time.
-    Row(modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
+  ) {
       if (showTopNav && useRail) {
         NavigationRail(
           containerColor = c.surface,
@@ -407,7 +401,6 @@ fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
     }
   }
   }
-  }
 
   if (showSwitcher) {
     InstanceSwitcherSheet(
@@ -418,6 +411,27 @@ fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
         openServers(add)
       },
     )
+  }
+}
+
+/** The layout boundary shared by routed screens and the on-device inset fixtures. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun AppScaffoldLayout(
+  bottomBar: @Composable () -> Unit = {},
+  snackbarHost: @Composable () -> Unit = {},
+  content: @Composable RowScope.() -> Unit,
+) {
+  Scaffold(
+    // Expose test tags to Android accessibility and screenshot redaction.
+    modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
+    containerColor = Gl.colors.bg,
+    contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+    bottomBar = bottomBar,
+    snackbarHost = snackbarHost,
+  ) { innerPadding ->
+    // Apply the scaffold insets once. A child can still consume any remaining IME inset.
+    Row(Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding), content = content)
   }
 }
 
@@ -603,7 +617,9 @@ private fun Destination(
             refreshing = uiState.refreshing,
             onSelectProject = { viewModel.navigateTo(ScreenDestination.ProjectDetail(it)) },
             onToggleStar = viewModel::toggleProjectStar,
+            createProjectSubmission = uiState.createProjectSubmission,
             onCreateProject = viewModel::createProject,
+            onClearCreateProjectResult = viewModel::clearCreateProjectResult,
             onAddServer = addServer,
             onBack = null,
           )
@@ -931,16 +947,11 @@ private fun Destination(
         is ScreenDestination.RunPipeline -> RunPipelineScreen(
           projectPath = project.project.data?.pathWithNamespace,
           defaultRef = project.effectiveRef.orEmpty(),
-          onRun = { ref, done ->
-            viewModel.ci.runPipeline(destination.projectId, ref) { error ->
-              if (error == null) {
-                // Replace the form with the new pipeline (opened by runPipeline) and refresh the list.
-                viewModel.navigateBack()
-                viewModel.code.retrySection(ProjectSection.PIPELINES)
-              }
-              done(error)
-            }
-          },
+          submission = uiState.runPipelineSubmission.takeIf {
+            it == FormSubmission.Pending || uiState.runPipelineProjectId == destination.projectId
+          } ?: FormSubmission.Idle,
+          onRun = { ref -> viewModel.runPipeline(destination.projectId, ref) },
+          onClearResult = viewModel.ci::clearRunPipelineResult,
           onBack = back,
         )
         is ScreenDestination.PipelineDetail -> PipelineDetailScreen(

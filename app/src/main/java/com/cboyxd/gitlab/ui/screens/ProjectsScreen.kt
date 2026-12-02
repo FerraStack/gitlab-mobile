@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CallSplit
@@ -38,21 +36,19 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cboyxd.gitlab.data.model.GitLabProject
@@ -73,6 +69,7 @@ import com.cboyxd.gitlab.ui.components.SwapIcon
 import com.cboyxd.gitlab.ui.theme.Gl
 import com.cboyxd.gitlab.ui.theme.GlRadius
 import com.cboyxd.gitlab.ui.theme.GlSpace
+import com.cboyxd.gitlab.ui.viewmodel.FormSubmission
 import com.cboyxd.gitlab.ui.viewmodel.Loadable
 
 private enum class ProjectFilter(val label: String) {
@@ -107,7 +104,9 @@ fun ProjectsScreen(
   refreshing: Boolean,
   onSelectProject: (Long) -> Unit,
   onToggleStar: (Long) -> Unit,
-  onCreateProject: (name: String, description: String, visibility: String, onResult: (String?) -> Unit) -> Unit,
+  createProjectSubmission: FormSubmission,
+  onCreateProject: (name: String, description: String, visibility: String) -> Unit,
+  onClearCreateProjectResult: () -> Unit,
   onAddServer: () -> Unit,
   onBack: (() -> Unit)?,
   modifier: Modifier = Modifier,
@@ -122,7 +121,10 @@ fun ProjectsScreen(
     if (onBack == null) {
       GlLargeHeader(title = title) {
         if (canCreate) {
-          GlIconAction(icon = Icons.Outlined.Add, contentDescription = "New project", onClick = { showCreate = true })
+          GlIconAction(icon = Icons.Outlined.Add, contentDescription = "New project", onClick = {
+            onClearCreateProjectResult()
+            showCreate = true
+          })
         }
       }
     } else {
@@ -237,10 +239,14 @@ fun ProjectsScreen(
     }
   }
 
-  if (showCreate) {
+  if (showCreate && canCreate) {
     NewProjectDialog(
+      submission = createProjectSubmission,
+      // Keep a completed result until the next explicit opening. An outgoing activity may
+      // dismiss after its state was already saved with the modal open.
       onDismiss = { showCreate = false },
       onCreate = onCreateProject,
+      onClearResult = onClearCreateProjectResult,
     )
   }
 }
@@ -276,15 +282,21 @@ private fun ProjectRow(
 internal val StarYellow = androidx.compose.ui.graphics.Color(0xFFE3B341)
 
 @Composable
-private fun NewProjectDialog(
+internal fun NewProjectDialog(
+  submission: FormSubmission,
   onDismiss: () -> Unit,
-  onCreate: (name: String, description: String, visibility: String, onResult: (String?) -> Unit) -> Unit,
+  onCreate: (name: String, description: String, visibility: String) -> Unit,
+  onClearResult: () -> Unit,
 ) {
   var name by rememberSaveable { mutableStateOf("") }
   var description by rememberSaveable { mutableStateOf("") }
   var visibility by rememberSaveable { mutableStateOf("private") }
-  var busy by rememberSaveable { mutableStateOf(false) }
-  var error by rememberSaveable { mutableStateOf<String?>(null) }
+  var invalidName by rememberSaveable { mutableStateOf(false) }
+  val busy = submission == FormSubmission.Pending || submission == FormSubmission.Succeeded
+  val error = if (invalidName) "Enter a name for the project." else (submission as? FormSubmission.Failed)?.message
+  LaunchedEffect(submission) {
+    if (submission == FormSubmission.Succeeded) onDismiss()
+  }
   val c = Gl.colors
 
   AlertDialog(
@@ -295,7 +307,11 @@ private fun NewProjectDialog(
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
           value = name,
-          onValueChange = { name = it; error = null },
+          onValueChange = {
+            name = it
+            invalidName = false
+            onClearResult()
+          },
           label = { Text("Name") },
           placeholder = { Text("my-project") },
           singleLine = true,
@@ -327,15 +343,11 @@ private fun NewProjectDialog(
         loading = busy,
         onClick = {
           if (name.isBlank()) {
-            error = "Enter a name for the project."
+            invalidName = true
             return@GlButton
           }
-          busy = true
-          error = null
-          onCreate(name, description, visibility) { result ->
-            busy = false
-            if (result == null) onDismiss() else error = result
-          }
+          invalidName = false
+          onCreate(name, description, visibility)
         },
       )
     },

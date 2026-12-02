@@ -308,6 +308,14 @@ data class MergeRequestDetailState(
   val resolvingThreads: Set<String> = emptySet(),
 )
 
+/** An in-flight write only lives as long as its session, never in saved UI state. */
+sealed interface FormSubmission {
+  data object Idle : FormSubmission
+  data object Pending : FormSubmission
+  data object Succeeded : FormSubmission
+  data class Failed(val message: String) : FormSubmission
+}
+
 data class GitLabUiState(
   /** False until saved accounts have been read from encrypted storage. */
   val bootstrapped: Boolean = false,
@@ -344,6 +352,10 @@ data class GitLabUiState(
   val group: GroupDetailState = GroupDetailState(),
   val activity: Loadable<List<GitLabEvent>> = emptyFeed(),
   val pendingStars: Set<Long> = emptySet(),
+
+  val createProjectSubmission: FormSubmission = FormSubmission.Idle,
+  val runPipelineSubmission: FormSubmission = FormSubmission.Idle,
+  val runPipelineProjectId: Long? = null,
 
   val project: ProjectDetailState = ProjectDetailState(),
   val file: FileState = FileState(),

@@ -30,6 +30,7 @@ import com.cboyxd.gitlab.ui.components.GlTopBar
 import com.cboyxd.gitlab.ui.components.InlineError
 import com.cboyxd.gitlab.ui.theme.Gl
 import com.cboyxd.gitlab.ui.theme.GlSpace
+import com.cboyxd.gitlab.ui.viewmodel.FormSubmission
 
 /**
  * A page of its own, like GitLab's "Run pipeline" form: the branch or tag to run on, with the
@@ -39,26 +40,24 @@ import com.cboyxd.gitlab.ui.theme.GlSpace
 fun RunPipelineScreen(
   projectPath: String?,
   defaultRef: String,
-  onRun: (ref: String, onResult: (String?) -> Unit) -> Unit,
+  submission: FormSubmission,
+  onRun: (ref: String) -> Unit,
+  onClearResult: () -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val c = Gl.colors
   var ref by rememberSaveable { mutableStateOf(defaultRef) }
-  var running by rememberSaveable { mutableStateOf(false) }
-  var error by rememberSaveable { mutableStateOf<String?>(null) }
+  var invalidRef by rememberSaveable { mutableStateOf(false) }
+  val running = submission == FormSubmission.Pending
+  val error = if (invalidRef) "Enter a branch or tag." else (submission as? FormSubmission.Failed)?.message
   val run = {
-    if (ref.isBlank()) {
-      error = "Enter a branch or tag."
-    } else if (!running) {
-      running = true
-      onRun(ref.trim()) { result ->
-        running = false
-        error = result
-      }
+    if (!running) {
+      invalidRef = ref.isBlank()
+      if (!invalidRef) onRun(ref.trim())
     }
   }
-  Column(modifier = modifier.fillMaxSize().background(c.bg).imePadding()) {
+  Column(modifier = modifier.fillMaxSize().background(c.bg).imePadding().testTag("pipeline_form_viewport")) {
     GlTopBar(title = "Run pipeline", overline = projectPath, onBack = onBack)
     Column(
       modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(GlSpace.margin),
@@ -71,7 +70,11 @@ fun RunPipelineScreen(
       )
       OutlinedTextField(
         value = ref,
-        onValueChange = { ref = it; error = null },
+        onValueChange = {
+          ref = it
+          invalidRef = false
+          onClearResult()
+        },
         label = { Text("Branch or tag") },
         singleLine = true,
         enabled = !running,

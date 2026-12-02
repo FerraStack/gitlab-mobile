@@ -440,8 +440,8 @@ fun GlButton(
       Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
       Spacer(Modifier.width(8.dp))
     }
-    // A long label or a large font wraps to a second line instead of being cut off mid-word.
-    Text(text = text, style = Gl.type.label, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    // Allocate the label's width after the fixed icon/spinner, and let it take the lines it needs.
+    Text(text = text, modifier = Modifier.weight(1f, fill = false), style = Gl.type.label, color = tint, textAlign = TextAlign.Center)
   }
 }
 

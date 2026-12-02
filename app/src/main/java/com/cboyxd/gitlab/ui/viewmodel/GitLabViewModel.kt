@@ -746,6 +746,9 @@ class GitLabViewModel(
     projectMilestones = emptyMap(),
     drafts = emptyMap(),
     pendingStars = emptySet(),
+    createProjectSubmission = FormSubmission.Idle,
+    runPipelineSubmission = FormSubmission.Idle,
+    runPipelineProjectId = null,
     project = ProjectDetailState(),
     file = FileState(),
     issueDetail = IssueDetailState(),
@@ -873,6 +876,7 @@ class GitLabViewModel(
   }
 
   fun startOAuthSignIn(name: String, url: String, clientId: String) {
+    if (_uiState.value.loginState.inProgress) return
     val id = clientId.trim()
     if (id.isEmpty()) {
       _uiState.update { it.copy(loginState = LoginState(isError = true, message = "Enter the OAuth application ID from your GitLab server.")) }
@@ -884,6 +888,7 @@ class GitLabViewModel(
       _uiState.update { it.copy(loginState = LoginState(isError = true, message = error.message ?: "Check the server address.")) }
       return
     }
+    _uiState.update { it.copy(loginState = LoginState(inProgress = true)) }
     viewModelScope.launch {
       val saved = runStorage {
         store.setGitLabComClientId(id)
@@ -1185,16 +1190,43 @@ class GitLabViewModel(
     }
   }
 
-  fun createProject(name: String, description: String, visibility: String, onResult: (String?) -> Unit) {
+  fun clearCreateProjectResult() {
+    _uiState.update {
+      if (it.createProjectSubmission == FormSubmission.Pending) it
+      else it.copy(createProjectSubmission = FormSubmission.Idle)
+    }
+  }
+
+  fun createProject(name: String, description: String, visibility: String) {
+    if (_uiState.value.createProjectSubmission == FormSubmission.Pending) return
+    _uiState.update { it.copy(createProjectSubmission = FormSubmission.Pending) }
     session.launch {
       api { repository.createProject(it, name.trim(), description, visibility) }.fold(
         onSuccess = { project ->
-          _uiState.update { s -> s.copy(projects = s.projects.copy(data = listOf(project) + s.projects.data.filterNot { it.id == project.id })) }
-          onResult(null)
+          _uiState.update { s -> s.copy(
+            projects = s.projects.copy(data = listOf(project) + s.projects.data.filterNot { it.id == project.id }),
+            createProjectSubmission = FormSubmission.Succeeded,
+          ) }
           notify("Created ${project.name}")
         },
-        onFailure = { error -> onResult(error.userMessage()) }
+        onFailure = { error -> _uiState.update { it.copy(createProjectSubmission = FormSubmission.Failed(error.userMessage())) } }
       )
+    }
+  }
+
+  fun runPipeline(projectId: Long, ref: String) {
+    val form = ScreenDestination.RunPipeline(projectId)
+    val state = _uiState.value
+    if (state.destination != form || state.pendingDestination != null) return
+    ci.runPipeline(projectId, ref) {
+      val current = _uiState.value
+      if (current.destination == form && current.pendingDestination == null) {
+        // Pop synchronously: opening the new pipeline cancels any pending navigation.
+        _uiState.update { it.copy(backStack = it.backStack.dropLast(1)) }
+        persistNavState()
+        code.retrySection(ProjectSection.PIPELINES)
+        true
+      } else false
     }
   }
 

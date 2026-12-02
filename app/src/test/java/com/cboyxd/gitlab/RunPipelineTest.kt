@@ -1,5 +1,11 @@
 package com.cboyxd.gitlab
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -9,6 +15,7 @@ import androidx.compose.ui.test.performTextReplacement
 import com.cboyxd.gitlab.ui.screens.ProjectSectionScreen
 import com.cboyxd.gitlab.ui.screens.RunPipelineScreen
 import com.cboyxd.gitlab.ui.theme.GitLabTheme
+import com.cboyxd.gitlab.ui.viewmodel.FormSubmission
 import com.cboyxd.gitlab.ui.viewmodel.Loadable
 import com.cboyxd.gitlab.ui.viewmodel.ProjectSection
 import com.cboyxd.gitlab.ui.viewmodel.ScreenDestination
@@ -64,15 +71,54 @@ class RunPipelineTest {
     }
   }
 
-  private fun showForm(dark: Boolean = true, answer: String? = null) = rule.setContent {
-    GitLabTheme(darkTheme = dark, reducedMotion = true) {
-      RunPipelineScreen(
-        projectPath = "example-org/rocket",
-        defaultRef = "main",
-        onRun = { ref, done -> runs += ref; done(answer) },
-        onBack = {},
-      )
+  private var submission by mutableStateOf<FormSubmission>(FormSubmission.Idle)
+  private val restoration = StateRestorationTester(rule)
+
+  private fun showForm(dark: Boolean = true, answer: String? = null, delayed: Boolean = false) {
+    restoration.setContent {
+      GitLabTheme(darkTheme = dark, reducedMotion = true) {
+        RunPipelineScreen(
+          projectPath = "example-org/rocket",
+          defaultRef = "main",
+          submission = submission,
+          onRun = { ref ->
+            runs += ref
+            submission = when {
+              delayed -> FormSubmission.Pending
+              answer != null -> FormSubmission.Failed(answer)
+              else -> FormSubmission.Idle
+            }
+          },
+          onClearResult = { submission = FormSubmission.Idle },
+          onBack = {},
+        )
+      }
     }
+  }
+
+  @Test
+  fun `a delayed failure after recreation re-enables this form for retry`() {
+    showForm(delayed = true)
+    settle()
+    rule.onNodeWithTag("pipeline_ref").performTextReplacement("release/1.5")
+    settle()
+    val run = rule.onNodeWithTag("run_pipeline_confirm")
+    run.performClick()
+    settle()
+    // Restoration schedules and drains two compositions.
+    rule.mainClock.autoAdvance = true
+    restoration.emulateSavedInstanceStateRestore()
+    settle()
+
+    rule.onNodeWithText("release/1.5").assertExists()
+    run.assertIsNotEnabled()
+    rule.onNodeWithTag("pipeline_ref").assertIsNotEnabled()
+    assertEquals(listOf("release/1.5"), runs)
+    rule.runOnIdle { submission = FormSubmission.Failed("Reference not found") }
+    settle()
+    rule.onNodeWithText("Reference not found").assertExists()
+    run.assertIsEnabled().performClick()
+    assertEquals(listOf("release/1.5", "release/1.5"), runs)
   }
 
   @Test

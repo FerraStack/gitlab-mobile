@@ -3,6 +3,7 @@ package com.cboyxd.gitlab
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -137,6 +138,31 @@ class FeatureScreensUiTest {
     rule.onNodeWithContentDescription("Show: All").performClick()
     rule.onAllNodesWithText("Mentioned").onLast().performClick()
     assertEquals(listOf(InboxFilter.MENTIONED), selectedFilters)
+  }
+
+  @Test
+  fun `mark all confirmation is restored without confirming`() {
+    var marks = 0
+    val restoration = StateRestorationTester(rule)
+    restoration.setContent {
+      GitLabTheme(reducedMotion = true) {
+        InboxScreen(
+          state = Fakes.signedInState().copy(notifications = Loadable(sampleNotifications, loaded = true)),
+          onRefresh = {},
+          onFilterChange = {},
+          onOpen = {},
+          onMarkDone = {},
+          onMarkAllDone = { marks++ },
+          onAddServer = {},
+        )
+      }
+    }
+    rule.onNodeWithContentDescription("Mark all as done").performClick()
+    restoration.emulateSavedInstanceStateRestore()
+    rule.onNodeWithText("Mark all to-dos as done?").assertIsDisplayed()
+    assertEquals(0, marks)
+    rule.onNodeWithText("Mark all done").performClick()
+    assertEquals(1, marks)
   }
 
   @Test

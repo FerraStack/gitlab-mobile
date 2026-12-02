@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +35,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -272,25 +272,26 @@ internal fun DetailReactionChip(
   val bg = if (selected) c.accentBg else c.surface2
   val border = if (selected) c.accent else c.border
   val fg = if (selected) c.accent else c.textPrimary
-  Row(
+  Box(
     modifier = modifier
-      // Keeps the pill small but its touch target at 48dp (only when it can be tapped).
-      .then(if (onClick != null) Modifier.minimumInteractiveComponentSize() else Modifier)
-      .clip(CircleShape)
-      .background(bg)
-      .border(1.dp, border, CircleShape)
       .then(
-        if (onClick != null) {
-          Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = onClick)
-        } else Modifier
+        if (onClick != null) Modifier
+          .sizeIn(minWidth = GlSpace.touch, minHeight = GlSpace.touch)
+          .clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = onClick)
+        else Modifier
       )
-      .padding(horizontal = 10.dp, vertical = 4.dp)
       .semantics(mergeDescendants = true) { contentDescription = description },
-    verticalAlignment = Alignment.CenterVertically,
+    contentAlignment = Alignment.Center,
   ) {
-    Text(emoji, style = Gl.type.bodySmall)
-    Spacer(Modifier.width(6.dp))
-    Text(count.toString(), style = Gl.type.numeric, color = fg)
+    Row(
+      modifier = Modifier.clip(CircleShape).background(bg).border(1.dp, border, CircleShape)
+        .padding(horizontal = 10.dp, vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(emoji, style = Gl.type.bodySmall)
+      Spacer(Modifier.width(6.dp))
+      Text(count.toString(), style = Gl.type.numeric, color = fg)
+    }
   }
 }
 
@@ -398,22 +399,23 @@ internal fun ReactionRow(
     }
     if (showPicker) {
       Box {
-        Row(
+        Box(
           modifier = Modifier
             .testTag("${keyPrefix}_add_reaction")
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .background(c.surface2)
-            .border(1.dp, c.border, CircleShape)
-            .clickable(role = Role.Button, onClickLabel = "Add reaction") { pickerOpen = true }
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-          verticalAlignment = Alignment.CenterVertically,
+            .sizeIn(minWidth = GlSpace.touch, minHeight = GlSpace.touch)
+            .clickable(role = Role.Button, onClickLabel = "Add reaction") { pickerOpen = true },
+          contentAlignment = Alignment.Center,
         ) {
           Icon(
             Icons.Outlined.Add,
             contentDescription = "Add reaction",
             tint = c.textSecondary,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier
+              .clip(CircleShape)
+              .background(c.surface2)
+              .border(1.dp, c.border, CircleShape)
+              .padding(horizontal = 10.dp, vertical = 4.dp)
+              .size(16.dp),
           )
         }
         DropdownMenu(

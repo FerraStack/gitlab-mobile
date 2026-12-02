@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -283,6 +284,8 @@ fun NotificationDiagnosticsScreen(
       return@Column
     }
     val d = diagnostics
+    val stackActions = LocalDensity.current.fontScale >= 1.5f
+    val actionWidth = if (stackActions) Modifier.fillMaxWidth() else Modifier
     LazyColumn(
       modifier = Modifier.fillMaxSize().testTag("notification_diagnostics"),
       contentPadding = PaddingValues(bottom = GlSpace.group),
@@ -295,14 +298,16 @@ fun NotificationDiagnosticsScreen(
             FindingRow(finding)
           }
         }
-        // A flow row: at a large font size the second button wraps below the first.
+      }
+      item(key = "actions") {
         FlowRow(
+          maxItemsInEachRow = if (stackActions) 1 else Int.MAX_VALUE,
           modifier = Modifier.fillMaxWidth().padding(horizontal = GlSpace.margin, vertical = GlSpace.tight),
           horizontalArrangement = Arrangement.spacedBy(GlSpace.tight),
           verticalArrangement = Arrangement.spacedBy(GlSpace.tight),
         ) {
-          GlButton(text = "Check now", onClick = onCheckNow, loading = checking, icon = Icons.Outlined.Refresh, modifier = Modifier.testTag("check_now"))
-          GlButton(text = "Android settings", onClick = onOpenSystemSettings, kind = GlButtonKind.Secondary)
+          GlButton(text = "Check now", onClick = onCheckNow, loading = checking, icon = Icons.Outlined.Refresh, modifier = actionWidth.testTag("check_now"))
+          GlButton(text = "Android settings", onClick = onOpenSystemSettings, kind = GlButtonKind.Secondary, modifier = actionWidth.testTag("diagnostics_android_settings"))
         }
       }
       item(key = "schedule") {

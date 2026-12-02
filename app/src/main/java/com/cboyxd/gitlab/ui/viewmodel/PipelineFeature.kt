@@ -52,6 +52,9 @@ class PipelineFeature internal constructor(private val host: SessionHost) {
   internal fun onDestinationChanged(destination: ScreenDestination) {
     if (destination !is ScreenDestination.PipelineDetail) pipelineJob?.cancel()
     if (destination !is ScreenDestination.JobDetail) jobJob?.cancel()
+    if ((destination as? ScreenDestination.RunPipeline)?.projectId != host.state.value.runPipelineProjectId) {
+      clearRunPipelineResult()
+    }
   }
 
   /** Waits up to [delayMs] in the foreground; if backgrounded, pauses until foreground returns and refreshes at once. */
@@ -65,16 +68,29 @@ class PipelineFeature internal constructor(private val host: SessionHost) {
     }
   }
 
-  /** Runs a pipeline on [ref], opens it, and lets [onResult] know (null on success, else the reason). */
-  fun runPipeline(projectId: Long, ref: String, onResult: (String?) -> Unit) {
+  internal fun clearRunPipelineResult() {
+    host.state.update {
+      if (it.runPipelineSubmission == FormSubmission.Pending) it
+      else it.copy(runPipelineSubmission = FormSubmission.Idle, runPipelineProjectId = null)
+    }
+  }
+
+  /** [onStarted] removes the form only if it is still current, before opening the pipeline. */
+  internal fun runPipeline(projectId: Long, ref: String, onStarted: () -> Boolean) {
+    if (host.state.value.runPipelineSubmission == FormSubmission.Pending) return
+    host.state.update { it.copy(runPipelineSubmission = FormSubmission.Pending, runPipelineProjectId = projectId) }
     host.session.launch {
       host.api { host.repository.runPipeline(it, projectId, ref) }.fold(
         onSuccess = { pipeline ->
-          onResult(null)
+          host.state.update { it.copy(runPipelineSubmission = FormSubmission.Idle, runPipelineProjectId = null) }
           host.notify("Started pipeline #${pipeline.id} on ${pipeline.ref.ifBlank { ref }}")
-          openPipeline(projectId, pipeline.id)
+          if (onStarted()) openPipeline(projectId, pipeline.id)
         },
-        onFailure = { onResult(it.userMessage()) },
+        onFailure = { error -> host.state.update { state ->
+          if (state.destination == ScreenDestination.RunPipeline(projectId) && state.pendingDestination == null) {
+            state.copy(runPipelineSubmission = FormSubmission.Failed(error.userMessage()))
+          } else state.copy(runPipelineSubmission = FormSubmission.Idle, runPipelineProjectId = null)
+        } },
       )
     }
   }

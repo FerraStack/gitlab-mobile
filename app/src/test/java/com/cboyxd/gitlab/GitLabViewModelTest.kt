@@ -53,6 +53,9 @@ class GitLabViewModelTest {
   private val failTodoActions = AtomicBoolean(false)
   private val todosFetchCount = AtomicInteger(0)
   @Volatile private var issueGate: CountDownLatch? = null
+  @Volatile private var submissionGate: CountDownLatch? = null
+  private val createRequests = AtomicInteger()
+  private val runRequests = AtomicInteger()
 
   @Before
   fun setUp() {
@@ -77,6 +80,18 @@ class GitLabViewModelTest {
         return when {
           path.endsWith("/api/v4/user") -> json("""{"id":1,"username":"dev","name":"Dev User"}""")
           path.endsWith("/api/v4/user/status") -> json("""{"message":"Focused"}""")
+          request.method == "POST" && path.endsWith("/api/v4/projects") -> {
+            val attempt = createRequests.incrementAndGet()
+            submissionGate?.await(5, TimeUnit.SECONDS)
+            if (attempt == 1) json("""{"message":"Name is already taken"}""").setResponseCode(400)
+            else json("""{"id":75,"name":"rocket","path_with_namespace":"org/rocket"}""").setResponseCode(201)
+          }
+          request.method == "POST" && path.endsWith("/api/v4/projects/1/pipeline") -> {
+            val attempt = runRequests.incrementAndGet()
+            submissionGate?.await(5, TimeUnit.SECONDS)
+            if (attempt == 1) json("""{"message":"Reference not found"}""").setResponseCode(400)
+            else json("""{"id":99,"project_id":1,"status":"success","ref":"main"}""").setResponseCode(201)
+          }
           path.endsWith("/api/v4/projects") -> {
             if (auth.contains("token-2")) {
               json("""[{"id":20,"name":"beta","path_with_namespace":"org/beta","default_branch":"main","web_url":"https://example/org/beta"}]""")
@@ -175,6 +190,7 @@ class GitLabViewModelTest {
   @After
   fun tearDown() {
     issueGate?.countDown()
+    submissionGate?.countDown()
     Dispatchers.resetMain()
     GitLabApiClient.clientOverride = null
     GitLabApiClient.clearCache()
@@ -201,6 +217,48 @@ class GitLabViewModelTest {
       s.bootstrapped && !s.refreshing && s.notifications.loaded && s.projects.loaded
     }
     return vm
+  }
+
+  @Test
+  fun `project creation keeps its result and ignores a second submission while pending`() {
+    val vm = createBootstrappedViewModel()
+    val gate = CountDownLatch(1).also { submissionGate = it }
+
+    vm.createProject("rocket", "", "private")
+    awaitUntil { createRequests.get() == 1 }
+    assertEquals(FormSubmission.Pending, vm.uiState.value.createProjectSubmission)
+    vm.createProject("duplicate", "", "public")
+    gate.countDown()
+    awaitUntil { vm.uiState.value.createProjectSubmission is FormSubmission.Failed }
+    assertEquals(1, createRequests.get())
+
+    vm.createProject("rocket", "", "private")
+    awaitUntil { vm.uiState.value.createProjectSubmission == FormSubmission.Succeeded }
+    assertEquals(2, createRequests.get())
+    assertEquals(75L, vm.uiState.value.projects.data.first().id)
+  }
+
+  @Test
+  fun `pipeline submit can retry a delayed failure and opens only the successful pipeline`() {
+    val vm = createBootstrappedViewModel()
+    val form = ScreenDestination.RunPipeline(1)
+    vm.navigateTo(form)
+    awaitUntil { vm.uiState.value.destination == form }
+    val gate = CountDownLatch(1).also { submissionGate = it }
+
+    vm.runPipeline(1, "release")
+    awaitUntil { runRequests.get() == 1 }
+    assertEquals(FormSubmission.Pending, vm.uiState.value.runPipelineSubmission)
+    vm.runPipeline(1, "release")
+    gate.countDown()
+    awaitUntil { vm.uiState.value.runPipelineSubmission is FormSubmission.Failed }
+    assertEquals(form, vm.uiState.value.destination)
+    assertEquals(1, runRequests.get())
+
+    vm.runPipeline(1, "main")
+    awaitUntil { vm.uiState.value.destination == ScreenDestination.PipelineDetail(1, 99) }
+    assertEquals(2, runRequests.get())
+    assertTrue(form !in vm.uiState.value.backStack)
   }
 
   @Test

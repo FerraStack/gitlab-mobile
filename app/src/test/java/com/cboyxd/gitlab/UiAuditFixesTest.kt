@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -18,6 +20,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -39,6 +46,7 @@ import com.cboyxd.gitlab.ui.viewmodel.JobDetailState
 import com.cboyxd.gitlab.ui.viewmodel.Loadable
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -74,67 +82,76 @@ class UiAuditFixesTest {
     artifactsFile = GitLabArtifactsFile("artifacts.zip", 18_000_000),
   )
 
-  private fun showFailedJob(dark: Boolean) = rule.setContent {
-    GitLabTheme(darkTheme = dark, reducedMotion = true) {
-      JobDetailScreen(
-        state = JobDetailState(
-          projectId = 1,
-          jobId = failedJob.id,
-          job = Loadable(failedJob, loaded = true),
-          trace = Loadable(
-            JobTrace("\$ ./gradlew assembleRelease\nCompiling 124 files\nBUILD FAILED in 5m 9s\n", truncated = false),
-            loaded = true,
+  private fun captureJob(dark: Boolean, success: Boolean, fontScale: Float) {
+    val job = if (success) failedJob.copy(status = "success", failureReason = null) else failedJob
+    val finalLine = if (success) "BUILD SUCCESSFUL" else "BUILD FAILED"
+    val actions = mutableListOf<String>()
+    rule.setContent {
+      AtFontScale(dark, fontScale) {
+        JobDetailScreen(
+          state = JobDetailState(
+            projectId = 1,
+            jobId = job.id,
+            job = Loadable(job, loaded = true),
+            trace = Loadable(JobTrace("Compiling 124 files\n$finalLine in 5m 9s\n", truncated = false), loaded = true),
           ),
-        ),
-        canWrite = true,
-        onBack = {},
-        onRetryLoad = {},
-        onRetryJob = {},
-        onOpenInBrowser = {},
-      )
+          canWrite = true,
+          onBack = {},
+          onRetryLoad = {},
+          onRetryJob = { actions += "retry" },
+          onOpenInBrowser = {},
+          onDownloadArtifacts = { actions += it },
+        )
+      }
     }
-  }
-
-  private fun assertLogVisible(dark: Boolean) {
-    showFailedJob(dark)
-    // The log is parsed off the main thread, so wait for its text rather than for compose to idle.
     rule.waitUntil(timeoutMillis = 5_000) {
-      rule.onAllNodesWithText("BUILD FAILED", substring = true).fetchSemanticsNodes().isNotEmpty()
+      rule.onAllNodesWithText(finalLine, substring = true).fetchSemanticsNodes().isNotEmpty()
     }
-    // Before the fix the status block took the whole 360dp-high window and the log had no room.
-    rule.onNodeWithText("Job log").assertIsDisplayed()
-    rule.onNodeWithText("BUILD FAILED", substring = true).assertIsDisplayed()
-    rule.onRoot().captureRoboImage(filePath = "src/test/screenshots/job_failed_landscape_${if (dark) "dark" else "light"}.png")
-  }
-
-  @Config(qualifiers = "w800dp-h360dp-land-xxhdpi", sdk = [36])
-  @Test fun failed_job_log_is_visible_in_landscape_light() = assertLogVisible(dark = false)
-
-  @Config(qualifiers = "w800dp-h360dp-land-xxhdpi", sdk = [36])
-  @Test fun failed_job_log_is_visible_in_landscape_dark() = assertLogVisible(dark = true)
-
-  // --- UI-03: button labels wrap instead of being cut off at a large font -----------------------
-
-  @Composable
-  private fun At200PercentFontScale(dark: Boolean, content: @Composable () -> Unit) {
-    val current = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(current.density, fontScale = 2f)) {
-      GitLabTheme(darkTheme = dark, reducedMotion = true, content = content)
+    fun assertControlsAndLog() {
+      val log = rule.onNodeWithText("Job log").assertIsDisplayed()
+      val logTop = log.fetchSemanticsNode().boundsInRoot.top
+      rule.onNodeWithText(finalLine, substring = true).assertIsDisplayed()
+      listOf("Retry job", "Download artifacts").forEach { label ->
+        val control = rule.onNodeWithText(label, substring = true).assertHasClickAction().assertIsDisplayed()
+        assertTrue("$label overlaps the log", control.fetchSemanticsNode().boundsInRoot.bottom <= logTop)
+        rule.onNodeWithText(label, substring = true, useUnmergedTree = true).assertTextNotCut()
+      }
     }
+    assertControlsAndLog()
+    val variant = "job_${job.status}_landscape${if (fontScale == 2f) "_large_font" else ""}"
+    val theme = if (dark) "dark" else "light"
+    rule.onRoot().captureRoboImage(filePath = "src/test/screenshots/${variant}_$theme.png")
+    rule.onNodeWithTag("job_summary").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 2_000f) }
+    rule.waitForIdle()
+    assertControlsAndLog()
+    if (!success && fontScale == 2f) {
+      rule.onRoot().captureRoboImage(filePath = "src/test/screenshots/${variant}_summary_scrolled_$theme.png")
+    }
+    rule.onNodeWithTag("retry_job").performClick()
+    rule.onNodeWithTag("download_artifacts").performClick()
+    assertEquals(listOf("retry", "assemble-release-50-artifacts.zip"), actions)
   }
 
-  /** The text's own layout says whether any of it was cut off; the box alone can't show that. */
-  private fun SemanticsNodeInteraction.assertTextNotCut(): SemanticsNodeInteraction {
-    val results = mutableListOf<TextLayoutResult>()
-    val action = fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
-    assertTrue("no text layout on the node", action != null && action(results))
-    assertTrue("label is cut off: ${results.firstOrNull()?.layoutInput?.text}", results.isNotEmpty() && results.none { it.hasVisualOverflow })
-    return this
-  }
+  @Config(qualifiers = LANDSCAPE, sdk = [36])
+  @Test fun failed_job_landscape_light() = captureJob(dark = false, success = false, fontScale = 1f)
+  @Config(qualifiers = LANDSCAPE, sdk = [36])
+  @Test fun failed_job_landscape_dark() = captureJob(dark = true, success = false, fontScale = 1f)
+  @Config(qualifiers = LANDSCAPE, sdk = [36])
+  @Test fun successful_job_landscape_light() = captureJob(dark = false, success = true, fontScale = 1f)
+  @Config(qualifiers = LANDSCAPE, sdk = [36])
+  @Test fun successful_job_landscape_dark() = captureJob(dark = true, success = true, fontScale = 1f)
+  @Config(qualifiers = LANDSCAPE, sdk = [36])
+  @Test fun failed_job_landscape_large_font_light() = captureJob(dark = false, success = false, fontScale = 2f)
+  @Config(qualifiers = LANDSCAPE, sdk = [36])
+  @Test fun failed_job_landscape_large_font_dark() = captureJob(dark = true, success = false, fontScale = 2f)
+  @Config(qualifiers = LANDSCAPE, sdk = [36])
+  @Test fun successful_job_landscape_large_font_light() = captureJob(dark = false, success = true, fontScale = 2f)
+  @Config(qualifiers = LANDSCAPE, sdk = [36])
+  @Test fun successful_job_landscape_large_font_dark() = captureJob(dark = true, success = true, fontScale = 2f)
 
   private fun captureNarrowButtons(dark: Boolean) {
     rule.setContent {
-      At200PercentFontScale(dark) {
+      AtFontScale(dark, 2f) {
         Box(Modifier.width(220.dp).padding(8.dp)) {
           GlButton(text = "Resolve thread", onClick = {}, kind = GlButtonKind.Secondary)
         }
@@ -164,42 +181,96 @@ class UiAuditFixesTest {
   )
 
   private fun captureDiagnosticsAt200(dark: Boolean) {
+    val actions = mutableListOf<String>()
     rule.setContent {
-      At200PercentFontScale(dark) {
+      AtFontScale(dark, 2f) {
         NotificationDiagnosticsScreen(
           diagnostics = emptyDiagnostics(),
           checking = false,
           onBack = {},
-          onCheckNow = {},
-          onOpenSystemSettings = {},
+          onCheckNow = { actions += "check" },
+          onOpenSystemSettings = { actions += "settings" },
         )
       }
     }
-    rule.waitForIdle()
+    rule.onNodeWithTag("notification_diagnostics").performScrollToIndex(1)
     rule.onNodeWithText("Check now", useUnmergedTree = true).assertIsDisplayed().assertTextNotCut()
     rule.onNodeWithText("Android settings", useUnmergedTree = true).assertIsDisplayed().assertTextNotCut()
     rule.onRoot().captureRoboImage(filePath = "src/test/screenshots/notification_diagnostics_large_font_${if (dark) "dark" else "light"}.png")
+    rule.onNodeWithTag("check_now").performClick()
+    rule.onNodeWithTag("diagnostics_android_settings").performClick()
+    assertEquals(listOf("check", "settings"), actions)
   }
 
   @Test fun diagnostics_buttons_fit_at_200_percent_light() = captureDiagnosticsAt200(dark = false)
   @Test fun diagnostics_buttons_fit_at_200_percent_dark() = captureDiagnosticsAt200(dark = true)
 
-  // --- UI-04: reaction chips keep a 48dp touch target --------------------------------------------
-
   @Test
-  fun reaction_chips_and_the_add_button_are_at_least_48dp() {
+  fun reaction_targets_include_the_edges_without_hitting_the_adjacent_row() {
+    val toggled = mutableListOf<String>()
     rule.setContent {
       GitLabTheme(reducedMotion = true) {
-        ReactionRow(
-          reactions = listOf(ReactionSummary("thumbsup", "👍", 3, reactedByMe = true)),
-          busyKeys = emptySet(),
-          keyPrefix = "issue",
-          canReact = true,
-          onToggle = {},
-        )
+        Box(Modifier.width(72.dp)) {
+          ReactionRow(
+            reactions = listOf(
+              ReactionSummary("thumbsup", "👍", 3, reactedByMe = true),
+              ReactionSummary("heart", "❤️", 2, reactedByMe = false),
+            ),
+            busyKeys = emptySet(),
+            keyPrefix = "issue",
+            canReact = true,
+            onToggle = { toggled += it },
+          )
+        }
       }
     }
-    rule.onNodeWithTag("issue_reaction_thumbsup").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-    rule.onNodeWithTag("issue_add_reaction").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+    fun target(tag: String) = rule.onNodeWithTag(tag).assertHasClickAction()
+      .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+    val first = target("issue_reaction_thumbsup")
+    val second = target("issue_reaction_heart")
+    val add = target("issue_add_reaction")
+    assertTrue(first.fetchSemanticsNode().boundsInRoot.bottom <= second.fetchSemanticsNode().boundsInRoot.top)
+    assertTrue(second.fetchSemanticsNode().boundsInRoot.bottom <= add.fetchSemanticsNode().boundsInRoot.top)
+    first.performTouchInput { click(Offset(center.x, bottom - 2f)) }
+    second.performTouchInput { click(Offset(center.x, top + 2f)) }
+    assertEquals(listOf("thumbsup", "heart"), toggled)
+    add.performTouchInput { click(Offset(center.x, top + 2f)) }
+    rule.onNodeWithText("Rocket").assertIsDisplayed().performClick()
+    assertEquals(listOf("thumbsup", "heart", "rocket"), toggled)
   }
+
+  private companion object {
+    const val LANDSCAPE = "w800dp-h360dp-land-xxhdpi"
+  }
+}
+
+@Composable
+internal fun AtFontScale(dark: Boolean, fontScale: Float, content: @Composable () -> Unit) {
+  val current = LocalDensity.current
+  CompositionLocalProvider(LocalDensity provides Density(current.density, fontScale = fontScale)) {
+    GitLabTheme(darkTheme = dark, reducedMotion = true, content = content)
+  }
+}
+
+/** Assert actual glyph boxes clear the visible viewport, including parent clipping. */
+internal fun SemanticsNodeInteraction.assertTextNotCut(): SemanticsNodeInteraction {
+  val node = fetchSemanticsNode()
+  val results = mutableListOf<TextLayoutResult>()
+  val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+  assertTrue("no text layout on the node", action != null && action(results))
+  assertTrue("no text layout result", results.isNotEmpty())
+  for (result in results) {
+    val label = result.layoutInput.text.text
+    assertTrue("label overflows its layout: $label", !result.hasVisualOverflow)
+    val visible = node.boundsInRoot
+    for (index in label.indices.filterNot { label[it].isWhitespace() }) {
+      val glyph = result.getBoundingBox(index).translate(node.positionInRoot)
+      assertTrue(
+        "glyph $index of $label at $glyph is outside $visible",
+        glyph.left >= visible.left - 1f && glyph.right <= visible.right + 1f &&
+          glyph.top >= visible.top - 1f && glyph.bottom <= visible.bottom + 1f,
+      )
+    }
+  }
+  return this
 }

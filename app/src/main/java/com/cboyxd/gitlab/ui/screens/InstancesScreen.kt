@@ -58,9 +58,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -183,12 +180,7 @@ fun InstancesScreen(
                 },
                 onClick = if (active) null else ({ onSwitchInstance(instance.id) }),
                 onClickLabel = "Switch to ${instance.name}",
-                // The row is one accessibility node, so the remove button inside it is offered as an action.
-                modifier = Modifier
-                  .testTag("instance_row_${instance.id}")
-                  .semantics {
-                    customActions = listOf(CustomAccessibilityAction("Remove ${instance.name}") { pendingRemovalId = instance.id; true })
-                  },
+                modifier = Modifier.testTag("instance_row_${instance.id}"),
               )
             }
           }
@@ -377,6 +369,7 @@ private fun AddServerSheet(
   }
 
   fun submit() {
+    if (busyState.value) return
     fieldError = null
     if (!validateUrl()) return
     when (method) {

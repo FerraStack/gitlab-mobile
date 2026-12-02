@@ -110,6 +110,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -1106,7 +1107,7 @@ private fun MergeRequestOverview(
           }
         }
         GlDivider()
-        Row(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().testTag("mr_comment_footer").padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           if (canWrite) GlButton("Comment", onClick = onComment, kind = GlButtonKind.Secondary, icon = Icons.Outlined.ChatBubbleOutline, modifier = Modifier.weight(1f))
           GlButton("Details", onClick = onInfo, kind = GlButtonKind.Secondary, icon = Icons.Outlined.Info, modifier = Modifier.then(if (!canWrite) Modifier.weight(1f) else Modifier))
         }
@@ -2370,9 +2371,10 @@ private fun ThreadActions(
   val c = Gl.colors
   val resolved = discussion.resolved
   if (!canWrite) return
-  // A flow row, so at a large font size "Resolve thread" moves below "Reply" instead of running off the edge.
+  val stackActions = LocalDensity.current.fontScale >= 1.5f
   FlowRow(
     modifier = Modifier.fillMaxWidth().padding(start = GlSpace.margin, end = GlSpace.margin, bottom = 8.dp),
+    maxItemsInEachRow = if (stackActions) 1 else Int.MAX_VALUE,
     verticalArrangement = Arrangement.spacedBy(4.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {

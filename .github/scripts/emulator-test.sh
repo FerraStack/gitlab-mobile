@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs inside reactivecircus/android-emulator-runner: installs the debug app and its device
-# tests, runs the instant notifications end-to-end test and keeps its shade screenshot.
+# Runs inside reactivecircus/android-emulator-runner. The emulator is fresh
+# for this job, so system navigation, theme and cutout overlays are test inputs.
 set -euo pipefail
 
 out=emulator
@@ -14,18 +14,51 @@ adb install -r -g apk/*.apk
 adb install -r apk-test/*.apk
 adb logcat -c || true
 
-set +e
-adb shell am instrument -w \
-  -e class com.cboyxd.gitlab.InstantNotificationsDeviceTest \
-  com.cboyxd.gitlab.test/androidx.test.runner.AndroidJUnitRunner | tee "$out/instrumentation.txt"
-set -e
+fail=0
+run_instrumentation() {
+  local log="$1" expected="$2"
+  shift 2
+  if ! adb shell am instrument -w "$@" com.cboyxd.gitlab.test/androidx.test.runner.AndroidJUnitRunner | tee "$out/$log.txt" ||
+    grep -q 'FAILURES!!!\|INSTRUMENTATION_FAILED\|Process crashed' "$out/$log.txt" ||
+    ! grep -Eq "^OK \($expected tests?\)" "$out/$log.txt"; then
+    echo "::error::Device checks failed or did not run; see $log.txt in the emulator artifact."
+    fail=1
+  fi
+}
 
-adb pull /sdcard/Android/data/com.cboyxd.gitlab/files/emulator_notification_shade.png "$out/" \
-  || echo "No shade screenshot was saved."
-adb logcat -d -v time > "$out/logcat.txt" || true
+run_instrumentation instrumentation 1 -e class com.cboyxd.gitlab.InstantNotificationsDeviceTest
 
-if grep -q 'FAILURES!!!\|INSTRUMENTATION_FAILED\|Process crashed' "$out/instrumentation.txt" \
-  || ! grep -q '^OK (' "$out/instrumentation.txt"; then
-  echo "::error::The instant notifications device test failed; see instrumentation.txt and logcat.txt in the emulator artifact."
-  exit 1
+files=/sdcard/Android/data/com.cboyxd.gitlab/files
+adb pull "$files/emulator_notification_shade.png" "$out/" || echo "No shade screenshot was saved."
+
+audit=com.cboyxd.gitlab.UiAuditDeviceTest
+portrait="$audit#pipeline_form_clears_navigation_and_ime,$audit#merge_request_footer_clears_navigation,$audit#project_list_foot_clears_navigation,$audit#accessibility_tree_exposes_one_remove_per_account"
+cutout=com.android.internal.display.cutout.emulation.tall
+adb shell settings put secure show_ime_with_hard_keyboard 1
+for nav in gesture three_button; do
+  overlay=threebutton
+  [[ "$nav" != gesture ]] || overlay=gestural
+  adb shell cmd overlay enable-exclusive --category "com.android.internal.systemui.navbar.$overlay"
+  adb shell cmd overlay list | tr -d '\r' | grep -Fx "[x] com.android.internal.systemui.navbar.$overlay"
+  for theme in light dark; do
+    night=no
+    [[ "$theme" != dark ]] || night=yes
+    adb shell cmd uimode night "$night"
+    adb shell cmd overlay disable "$cutout"
+    adb shell wm user-rotation lock 0
+    run_instrumentation "ui-audit-${nav}-${theme}" 4 \
+      -e class "$portrait" -e audit_nav "$nav" -e audit_theme "$theme"
+
+    adb shell cmd overlay enable-exclusive --category "$cutout"
+    adb shell wm user-rotation lock 1
+    run_instrumentation "ui-audit-${nav}-${theme}-cutout" 1 \
+      -e class "$audit#landscape_cutout_clears_back_and_first_column" -e audit_nav "$nav" -e audit_theme "$theme"
+  done
+done
+
+if ! adb pull "$files/ui-audit" "$out/"; then
+  echo "::error::Could not collect the UI audit screenshots."
+  fail=1
 fi
+adb logcat -d -v time > "$out/logcat.txt" || true
+exit "$fail"
