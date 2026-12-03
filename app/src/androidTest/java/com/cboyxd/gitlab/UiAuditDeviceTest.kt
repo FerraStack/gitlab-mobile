@@ -300,7 +300,9 @@ class UiAuditDeviceTest {
         assertTrue(switched.isEmpty())
         assertTrue(deleted.isEmpty())
       }
-      rule.onNodeWithText("Cancel").performClick()
+      // Cancel through the same channel as the tap that opened the dialog, then wait for it to close.
+      checkNotNull(device.wait(Until.findObject(By.text("Cancel")), 5_000)) { "no Cancel in the dialog" }.click()
+      assertTrue("the dialog did not close", device.wait(Until.gone(By.text("Remove ${account.name}?")), 5_000))
     }
     rule.onNodeWithTag("instance_row_b").performClick()
     rule.runOnIdle { assertEquals(listOf("b"), switched) }
@@ -338,7 +340,8 @@ class UiAuditDeviceTest {
     fun assertAboveKeyboard(text: String, scrolls: Boolean = true) {
       val node = rule.onNodeWithText(text)
       (if (scrolls) node.performScrollTo() else node).assertIsDisplayed()
-      val bounds = checkNotNull(device.findObject(By.textContains(text))) { "$text is not on screen" }.visibleBounds
+      // The accessibility tree follows a scroll a moment later, so wait for the text to show up.
+      val bounds = checkNotNull(device.wait(Until.findObject(By.textContains(text)), 5_000)) { "$text is not on screen" }.visibleBounds
       assertTrue(
         "$text is empty or behind the keyboard: $bounds, keyboard top ${keyboardTop()}",
         !bounds.isEmpty && bounds.bottom <= keyboardTop(),
