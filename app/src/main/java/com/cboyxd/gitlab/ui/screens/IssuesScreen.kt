@@ -35,6 +35,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ import com.cboyxd.gitlab.ui.components.MarkdownEditor
 import com.cboyxd.gitlab.ui.components.TruncationNotice
 import com.cboyxd.gitlab.ui.theme.Gl
 import com.cboyxd.gitlab.ui.theme.GlSpace
+import com.cboyxd.gitlab.ui.viewmodel.FormSubmission
 import com.cboyxd.gitlab.ui.viewmodel.Loadable
 
 private enum class IssueFilter(val label: String, val emptyTitle: String) {
@@ -83,18 +85,26 @@ fun IssuesScreen(
   issues: Loadable<List<GitLabIssue>>,
   projects: List<GitLabProject>,
   onSelectIssue: (GitLabIssue) -> Unit,
-  onCreateIssue: (projectId: Long, title: String, description: String?, labels: String?, onResult: (String?) -> Unit) -> Unit,
+  onCreateIssue: (projectId: Long, title: String, description: String?, labels: String?) -> Unit,
   onRetry: () -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
   truncated: Boolean = false,
   onOpenInBrowser: (() -> Unit)? = null,
+  /** The create request, owned by the view model so it outlives the sheet (rotation). */
+  createSubmission: FormSubmission = FormSubmission.Idle,
+  onClearCreateResult: () -> Unit = {},
 ) {
   var filter by rememberSaveable { mutableStateOf(IssueFilter.OPEN) }
   var project by rememberSaveable { mutableStateOf(ALL_PROJECTS) }
   var searching by rememberSaveable { mutableStateOf(false) }
   var query by rememberSaveable { mutableStateOf("") }
   var showCreate by rememberSaveable { mutableStateOf(false) }
+  // Every explicit opening starts from a clean result; a request in flight is kept.
+  val openCreate = {
+    onClearCreateResult()
+    showCreate = true
+  }
   val all = issues.data
   val projectOptions = listOf(ALL_PROJECTS) + all.mapNotNull { projectLabel(it.references?.full, it.webUrl) }.distinct().sorted()
   val inProject = all.filter { project == ALL_PROJECTS || projectLabel(it.references?.full, it.webUrl) == project }
@@ -117,7 +127,7 @@ fun IssuesScreen(
             if (!searching) query = ""
           },
         )
-        ListsOverflowMenu(listOf("New issue" to { showCreate = true }))
+        ListsOverflowMenu(listOf("New issue" to openCreate))
       },
     )
     if (searching) {
@@ -173,7 +183,7 @@ fun IssuesScreen(
                 title = if (query.isNotBlank()) "No issues match “${query.trim()}”" else filter.emptyTitle,
                 body = "Issues assigned to you or created by you show up here.",
                 actionLabel = "New issue",
-                onAction = { showCreate = true },
+                onAction = openCreate,
               )
             }
           } else {
@@ -201,6 +211,7 @@ fun IssuesScreen(
   if (showCreate) {
     CreateIssueDialog(
       projects = projects,
+      submission = createSubmission,
       onCreate = onCreateIssue,
       onDismiss = { showCreate = false },
     )
@@ -218,7 +229,8 @@ private fun GitLabIssue.matchesQuery(query: String): Boolean {
 @Composable
 private fun CreateIssueDialog(
   projects: List<GitLabProject>,
-  onCreate: (projectId: Long, title: String, description: String?, labels: String?, onResult: (String?) -> Unit) -> Unit,
+  submission: FormSubmission,
+  onCreate: (projectId: Long, title: String, description: String?, labels: String?) -> Unit,
   onDismiss: () -> Unit,
 ) {
   var projectId by rememberSaveable { mutableStateOf(projects.firstOrNull()?.id ?: 0L) }
@@ -226,13 +238,16 @@ private fun CreateIssueDialog(
   var description by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
   var labels by rememberSaveable { mutableStateOf("") }
   var titleMissing by remember { mutableStateOf(false) }
-  var busy by remember { mutableStateOf(false) }
-  var error by remember { mutableStateOf<String?>(null) }
+  val busy = submission == FormSubmission.Pending || submission == FormSubmission.Succeeded
+  val error = (submission as? FormSubmission.Failed)?.message
   val busyState = rememberUpdatedState(busy)
   val sheetState = rememberModalBottomSheetState(
     skipPartiallyExpanded = true,
     confirmValueChange = { !busyState.value },
   )
+  LaunchedEffect(submission) {
+    if (submission == FormSubmission.Succeeded) onDismiss()
+  }
 
   ModalBottomSheet(
     onDismissRequest = { if (!busy) onDismiss() },
@@ -295,12 +310,7 @@ private fun CreateIssueDialog(
             titleMissing = true
             return@GlButton
           }
-          busy = true
-          error = null
-          onCreate(projectId, title.trim(), description.text.ifBlank { null }, labels.ifBlank { null }) { result ->
-            busy = false
-            if (result == null) onDismiss() else error = result
-          }
+          onCreate(projectId, title.trim(), description.text.ifBlank { null }, labels.ifBlank { null })
         },
       )
       GlButton(

@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -191,12 +192,16 @@ class FeatureLogicTest {
     val externalUrls = mutableListOf<String>()
     val completedCalls = AtomicInteger(0)
 
+    /** While set, every API call waits for it: a held server response. */
+    @Volatile var hold: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     val host = object : SessionHost {
       override val repository = GitLabRepository()
       override val session = CoroutineScope(dispatcher + SupervisorJob())
       override val state = this@Harness.state
       override val foreground: StateFlow<Boolean> = this@Harness.foreground.asStateFlow()
       override suspend fun <T> api(block: suspend (GitLabInstance) -> Result<T>): Result<T> {
+        hold?.await()
         val r = block(inst())
         completedCalls.incrementAndGet()
         return r
@@ -335,26 +340,91 @@ class FeatureLogicTest {
   }
 
   @Test
+  fun `a run pipeline answer belongs to the form entry that asked and never blocks another form`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val h = Harness(dispatcher) { instance }
+    val pipeline = PipelineFeature(h.host)
+    val first = ScreenDestination.RunPipeline(1, entryId = 1)
+    val reopened = ScreenDestination.RunPipeline(1, entryId = 2)
+    val otherProject = ScreenDestination.RunPipeline(2, entryId = 3)
+    val started = mutableListOf<ScreenDestination.RunPipeline>()
+    fun starter(form: ScreenDestination.RunPipeline): () -> Boolean = {
+      val current = h.state.value.destination == form
+      if (current) started += form
+      current
+    }
+
+    // Start from the first form, hold the response, back out and reopen the same project's form.
+    h.hold = kotlinx.coroutines.CompletableDeferred()
+    h.state.update { it.copy(backStack = listOf(first)) }
+    pipeline.runPipeline(first, "main", starter(first))
+    runCurrent()
+    assertEquals(FormSubmission.Pending, h.state.value.runPipelineSubmissions[first])
+    h.state.update { it.copy(backStack = listOf(reopened)) }
+    pipeline.onDestinationChanged(reopened)
+    assertNull("the reopened form starts clean", h.state.value.runPipelineSubmissions[reopened])
+    assertEquals(FormSubmission.Pending, h.state.value.runPipelineSubmissions[first])
+
+    // Neither the same project's new form nor another project's form is blocked by the pending one.
+    pipeline.runPipeline(otherProject, "main", starter(otherProject))
+    runCurrent()
+    assertEquals(FormSubmission.Pending, h.state.value.runPipelineSubmissions[otherProject])
+    assertEquals(2, h.state.value.runPipelineSubmissions.count { it.value == FormSubmission.Pending })
+
+    // The old answer arrives: it neither pops nor opens anything for the reopened form.
+    h.hold?.complete(Unit)
+    awaitCondition("held answers") { h.state.value.runPipelineSubmissions.isEmpty() }
+    runCurrent()
+    assertTrue("no form was started from a form that is gone", started.isEmpty())
+    assertNull(h.state.value.runPipelineSubmissions[reopened])
+    assertTrue(h.navigated.none { it == ScreenDestination.PipelineDetail(1, 99) })
+
+    // An old failure is dropped, not shown beside the new form's branch.
+    h.hold = kotlinx.coroutines.CompletableDeferred()
+    failAction.set(true)
+    h.state.update { it.copy(backStack = listOf(first)) }
+    pipeline.runPipeline(first, "main", starter(first))
+    runCurrent()
+    h.state.update { it.copy(backStack = listOf(reopened)) }
+    pipeline.onDestinationChanged(reopened)
+    h.hold?.complete(Unit)
+    awaitCondition("old failure answered") { h.state.value.runPipelineSubmissions.isEmpty() }
+    assertNull(h.state.value.runPipelineSubmissions[reopened])
+    failAction.set(false)
+  }
+
+  @Test
   fun `PipelineFeature covers runPipeline, job actions, pipeline cancel, and destination stop`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val h = Harness(dispatcher) { instance }
     val pipeline = PipelineFeature(h.host)
 
-    // runPipeline failure returns message to callback and does not navigate
+    // runPipeline failure keeps the form open with the message, retry enabled, and does not navigate
+    val form = ScreenDestination.RunPipeline(1, entryId = 7)
+    h.state.update { it.copy(backStack = listOf(form)) }
     failAction.set(true)
-    var runError: String? = null
-    pipeline.runPipeline(1, "main") { runError = it }
-    awaitCondition("runPipeline error") { runError != null }
-    assertTrue(runError!!.contains("can't run pipelines"))
+    var startedCalls = 0
+    pipeline.runPipeline(form, "main") { startedCalls++; true }
+    assertEquals(FormSubmission.Pending, h.state.value.runPipelineSubmissions[form])
+    awaitCondition("runPipeline error") { h.state.value.runPipelineSubmissions[form] is FormSubmission.Failed }
+    assertTrue((h.state.value.runPipelineSubmissions[form] as FormSubmission.Failed).message.contains("can't run pipelines"))
+    assertEquals(0, startedCalls)
     assertTrue(h.navigated.isEmpty())
 
-    // runPipeline success opens PipelineDetail
+    // a retry after the failure succeeds: the callback may pop the form, then the pipeline opens
     failAction.set(false)
-    var runOk: String? = "pending"
-    pipeline.runPipeline(1, "release") { runOk = it }
-    awaitCondition("runPipeline ok") { runOk != "pending" }
-    assertNull(runOk)
+    pipeline.runPipeline(form, "release") { startedCalls++; true }
+    awaitCondition("runPipeline ok") { h.navigated.isNotEmpty() }
+    assertEquals(1, startedCalls)
+    assertTrue(h.state.value.runPipelineSubmissions.isEmpty())
     assertEquals(listOf(ScreenDestination.PipelineDetail(1, 99)), h.navigated)
+
+    // success where the form is no longer current: the callback declines and nothing opens
+    h.navigated.clear()
+    pipeline.runPipeline(form, "release") { startedCalls++; false }
+    awaitCondition("runPipeline declined") { startedCalls == 2 }
+    runCurrent()
+    assertTrue(h.navigated.isEmpty())
 
     // Load pipeline, play manual job, cancel running pipeline
     try {

@@ -1,8 +1,13 @@
 package com.cboyxd.gitlab
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -14,7 +19,6 @@ import com.cboyxd.gitlab.data.model.GitLabNote
 import com.cboyxd.gitlab.data.model.GitLabUser
 import com.cboyxd.gitlab.data.model.resolved
 import com.cboyxd.gitlab.ui.screens.MergeRequestDetailScreen
-import com.cboyxd.gitlab.ui.theme.GitLabTheme
 import com.cboyxd.gitlab.ui.viewmodel.Loadable
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -35,6 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 class ThreadActionsTest {
 
   @get:Rule val rule = createComposeRule()
+  private val restoration = StateRestorationTester(rule)
   private val resolves = mutableListOf<Pair<String, Boolean>>()
   private val replies = mutableListOf<Pair<String, String>>()
 
@@ -48,10 +53,10 @@ class ThreadActionsTest {
     ),
   )
 
-  private fun show(canWrite: Boolean = true, dark: Boolean = true, resolved: Boolean = false) {
+  private fun show(canWrite: Boolean = true, dark: Boolean = true, resolved: Boolean = false, fontScale: Float = 1f) {
     val state = Fakes.mergeRequestDetail().copy(discussions = Loadable(listOf(thread("t1", resolved)), loaded = true))
-    rule.setContent {
-      GitLabTheme(darkTheme = dark, reducedMotion = true) {
+    restoration.setContent {
+      AtFontScale(dark, fontScale) {
         MergeRequestDetailScreen(
           state = state,
           labels = Fakes.labels,
@@ -119,12 +124,62 @@ class ThreadActionsTest {
     assertFalse(GitLabDiscussion("c", individualNote = true, notes = listOf(GitLabNote(id = 1, body = "hi"))).resolved)
   }
 
+  private fun openFiles() {
+    rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("files changed", substring = true))
+    rule.onNodeWithText("files changed", substring = true).performClick()
+  }
+
+  @Test fun code_options_sheet_is_restored() {
+    show()
+    openFiles()
+    rule.onNodeWithContentDescription("Code options").performClick()
+    rule.onNodeWithText("Wrap lines").assertIsDisplayed()
+    restoration.emulateSavedInstanceStateRestore()
+    rule.onNodeWithText("Wrap lines").assertIsDisplayed()
+  }
+
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun file_picker_and_query_are_restored() {
+    show()
+    openFiles()
+    rule.onNodeWithContentDescription("Choose changed file").performClick()
+    rule.onNodeWithText("Search files").performTextReplacement("README")
+    restoration.emulateSavedInstanceStateRestore()
+    rule.onNodeWithText("Changed files").assertIsDisplayed()
+    rule.onNodeWithText("README").assertIsDisplayed()
+  }
+
   private fun capture(name: String, dark: Boolean) {
     show(dark = dark)
     scrollTo("resolve_t1")
     rule.waitForIdle()
     rule.onRoot().captureRoboImage(filePath = "src/test/screenshots/${name}_${if (dark) "dark" else "light"}.png")
   }
+
+  private fun captureLargeFont(dark: Boolean, resolved: Boolean) {
+    show(dark = dark, resolved = resolved, fontScale = 2f)
+    // The smallest matching lazy item has both actions. Scroll the lower action into view.
+    scrollTo("resolve_t1")
+    rule.onNodeWithText("Reply", useUnmergedTree = true).assertIsDisplayed().assertTextNotCut()
+    rule.onNodeWithText(if (resolved) "Unresolve" else "Resolve thread", useUnmergedTree = true)
+      .assertIsDisplayed().assertTextNotCut()
+    val reply = rule.onNodeWithTag("reply_t1").fetchSemanticsNode().boundsInRoot
+    val resolve = rule.onNodeWithTag("resolve_t1").fetchSemanticsNode().boundsInRoot
+    assertTrue("the resolve action must be on a separate row at this font size", reply.bottom <= resolve.top)
+    val theme = if (dark) "dark" else "light"
+    val state = if (resolved) "resolved" else "open"
+    rule.onRoot().captureRoboImage(filePath = "src/test/screenshots/merge_request_thread_actions_large_font_${state}_$theme.png")
+
+    rule.onNodeWithTag("resolve_t1").performClick()
+    assertEquals(listOf("t1" to !resolved), resolves)
+    val before = rule.onAllNodesWithText("Reply").fetchSemanticsNodes().size
+    rule.onNodeWithTag("reply_t1").performClick()
+    assertTrue(rule.onAllNodesWithText("Reply").fetchSemanticsNodes().size > before)
+  }
+
+  @Test fun large_font_open_thread_light() = captureLargeFont(dark = false, resolved = false)
+  @Test fun large_font_open_thread_dark() = captureLargeFont(dark = true, resolved = false)
+  @Test fun large_font_resolved_thread_light() = captureLargeFont(dark = false, resolved = true)
+  @Test fun large_font_resolved_thread_dark() = captureLargeFont(dark = true, resolved = true)
 
   @Test fun thread_light() = capture("merge_request_thread_actions", dark = false)
   @Test fun thread_dark() = capture("merge_request_thread_actions", dark = true)

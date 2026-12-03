@@ -1,5 +1,11 @@
 package com.cboyxd.gitlab
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -9,12 +15,14 @@ import androidx.compose.ui.test.performTextReplacement
 import com.cboyxd.gitlab.ui.screens.ProjectSectionScreen
 import com.cboyxd.gitlab.ui.screens.RunPipelineScreen
 import com.cboyxd.gitlab.ui.theme.GitLabTheme
+import com.cboyxd.gitlab.ui.viewmodel.FormSubmission
 import com.cboyxd.gitlab.ui.viewmodel.Loadable
 import com.cboyxd.gitlab.ui.viewmodel.ProjectSection
 import com.cboyxd.gitlab.ui.viewmodel.ScreenDestination
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -51,7 +59,7 @@ class RunPipelineTest {
         onRetry = {},
         onOpenIssue = {},
         onOpenMergeRequest = {},
-        onCreateMergeRequest = { _, _, _, _, _, _ -> },
+        onCreateMergeRequest = { _, _, _, _, _ -> },
         onLoadBranches = { _, _ -> Result.success(emptyList()) },
         onOpenPipeline = {},
         onRetryPipeline = {},
@@ -64,15 +72,54 @@ class RunPipelineTest {
     }
   }
 
-  private fun showForm(dark: Boolean = true, answer: String? = null) = rule.setContent {
-    GitLabTheme(darkTheme = dark, reducedMotion = true) {
-      RunPipelineScreen(
-        projectPath = "example-org/rocket",
-        defaultRef = "main",
-        onRun = { ref, done -> runs += ref; done(answer) },
-        onBack = {},
-      )
+  private var submission by mutableStateOf<FormSubmission>(FormSubmission.Idle)
+  private val restoration = StateRestorationTester(rule)
+
+  private fun showForm(dark: Boolean = true, answer: String? = null, delayed: Boolean = false) {
+    restoration.setContent {
+      GitLabTheme(darkTheme = dark, reducedMotion = true) {
+        RunPipelineScreen(
+          projectPath = "example-org/rocket",
+          defaultRef = "main",
+          submission = submission,
+          onRun = { ref ->
+            runs += ref
+            submission = when {
+              delayed -> FormSubmission.Pending
+              answer != null -> FormSubmission.Failed(answer)
+              else -> FormSubmission.Idle
+            }
+          },
+          onClearResult = { submission = FormSubmission.Idle },
+          onBack = {},
+        )
+      }
     }
+  }
+
+  @Test
+  fun `a delayed failure after recreation re-enables this form for retry`() {
+    showForm(delayed = true)
+    settle()
+    rule.onNodeWithTag("pipeline_ref").performTextReplacement("release/1.5")
+    settle()
+    val run = rule.onNodeWithTag("run_pipeline_confirm")
+    run.performClick()
+    settle()
+    // Restoration schedules and drains two compositions.
+    rule.mainClock.autoAdvance = true
+    restoration.emulateSavedInstanceStateRestore()
+    settle()
+
+    rule.onNodeWithText("release/1.5").assertExists()
+    run.assertIsNotEnabled()
+    rule.onNodeWithTag("pipeline_ref").assertIsNotEnabled()
+    assertEquals(listOf("release/1.5"), runs)
+    rule.runOnIdle { submission = FormSubmission.Failed("Reference not found") }
+    settle()
+    rule.onNodeWithText("Reference not found").assertExists()
+    run.assertIsEnabled().performClick()
+    assertEquals(listOf("release/1.5", "release/1.5"), runs)
   }
 
   @Test
@@ -80,7 +127,11 @@ class RunPipelineTest {
     showSection()
     settle()
     rule.onNodeWithTag("run_pipeline").performClick()
-    assertEquals(listOf<ScreenDestination>(ScreenDestination.RunPipeline(1)), destinations)
+    val opened = destinations.single() as ScreenDestination.RunPipeline
+    assertEquals(1L, opened.projectId)
+    // Each opening is its own form entry, so a request made from one never lands on another.
+    rule.onNodeWithTag("run_pipeline").performClick()
+    assertNotEquals(opened, destinations.last())
   }
 
   @Test
@@ -119,4 +170,29 @@ class RunPipelineTest {
 
   @Test fun form_light() = capture(dark = false)
   @Test fun form_dark() = capture(dark = true)
+
+  /** The form after a rotation with the request pending, or after the request was refused. */
+  private fun captureRestored(dark: Boolean, failed: Boolean) {
+    showForm(dark = dark, delayed = true)
+    settle()
+    rule.onNodeWithTag("pipeline_ref").performTextReplacement("release/1.5")
+    settle()
+    rule.onNodeWithTag("run_pipeline_confirm").performClick()
+    settle()
+    rule.mainClock.autoAdvance = true
+    restoration.emulateSavedInstanceStateRestore()
+    settle()
+    if (failed) {
+      rule.runOnIdle { submission = FormSubmission.Failed("Reference not found") }
+      settle()
+      rule.onNodeWithText("Reference not found").assertExists()
+    }
+    val state = if (failed) "restored_failed" else "restored_pending"
+    rule.onRoot().captureRoboImage(filePath = "src/test/screenshots/run_pipeline_${state}_${if (dark) "dark" else "light"}.png")
+  }
+
+  @Test fun restored_pending_light() = captureRestored(dark = false, failed = false)
+  @Test fun restored_pending_dark() = captureRestored(dark = true, failed = false)
+  @Test fun restored_failed_light() = captureRestored(dark = false, failed = true)
+  @Test fun restored_failed_dark() = captureRestored(dark = true, failed = true)
 }

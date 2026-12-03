@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -440,7 +441,10 @@ fun GlButton(
       Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
       Spacer(Modifier.width(8.dp))
     }
-    Text(text = text, style = Gl.type.label, color = tint, maxLines = 1)
+    // The Row measures the label after the fixed icon/spinner, so it gets the width that is left and
+    // wraps onto more lines instead of being cut. (No weight: a weighted child is measured with no
+    // width at all when a parent such as FlowRow offers unbounded width.)
+    Text(text = text, style = Gl.type.label, color = tint, textAlign = TextAlign.Center)
   }
 }
 
@@ -467,15 +471,19 @@ fun <T> GlFilterRow(
   }
 }
 
-/** Selected chips take the accent outline and tint; the selected state is also announced. */
+/**
+ * Selected chips take the accent outline and tint; the selected state is also announced. A chip that
+ * is not [enabled] is dimmed and exposed as disabled, so a screen reader does not offer an action
+ * that does nothing.
+ */
 @Composable
-fun GlChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun GlChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
   val c = Gl.colors
   val shape = RoundedCornerShape(50)
   Box(
     modifier = modifier
       .heightIn(min = GlSpace.touch)
-      .pressable(onClick = onClick, role = Role.Tab),
+      .pressable(onClick = onClick, enabled = enabled, role = Role.Tab),
     contentAlignment = Alignment.Center,
   ) {
     Text(
@@ -484,6 +492,7 @@ fun GlChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
       color = if (selected) c.accent else c.textPrimary,
       maxLines = 1,
       modifier = Modifier
+        .alpha(if (enabled) 1f else 0.6f)
         .clip(shape)
         .background(if (selected) c.accentBg else c.surface2)
         .border(1.dp, if (selected) c.accent else c.border, shape)
@@ -584,7 +593,7 @@ fun ErrorState(message: String, onRetry: (() -> Unit)?, modifier: Modifier = Mod
   ) {
     IconTile(icon = Icons.Outlined.ErrorOutline, tint = Gl.colors.danger, background = Gl.colors.dangerBg)
     Spacer(Modifier.height(16.dp))
-    Text("Unable to load", style = Gl.type.sectionTitle, color = Gl.colors.textPrimary)
+    Text("Unable to load", style = Gl.type.sectionTitle, color = Gl.colors.textPrimary, textAlign = TextAlign.Center)
     Spacer(Modifier.height(6.dp))
     Text(message, style = Gl.type.bodySmall, color = Gl.colors.textSecondary, textAlign = TextAlign.Center)
     if (onRetry != null) {

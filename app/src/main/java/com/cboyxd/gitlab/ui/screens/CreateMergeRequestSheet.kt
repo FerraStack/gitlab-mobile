@@ -28,6 +28,7 @@ import com.cboyxd.gitlab.data.model.GitLabProject
 import com.cboyxd.gitlab.ui.components.*
 import com.cboyxd.gitlab.ui.theme.Gl
 import com.cboyxd.gitlab.ui.theme.GlSpace
+import com.cboyxd.gitlab.ui.viewmodel.FormSubmission
 import kotlinx.coroutines.delay
 
 /** Shared by the dashboard and a project's merge request list. */
@@ -36,7 +37,9 @@ import kotlinx.coroutines.delay
 internal fun CreateMergeRequestSheet(
   projects: List<GitLabProject>,
   onLoadBranches: suspend (Long, String) -> Result<List<GitLabBranch>>,
-  onCreate: (Long, String, String, String, String?, (String?) -> Unit) -> Unit,
+  submission: FormSubmission,
+  onCreate: (Long, String, String, String, String?) -> Unit,
+  onClearFailure: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   var projectId by rememberSaveable { mutableStateOf(projects.firstOrNull()?.id ?: 0L) }
@@ -47,8 +50,11 @@ internal fun CreateMergeRequestSheet(
   var description by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
   var draft by rememberSaveable { mutableStateOf(false) }
   var selecting by remember { mutableStateOf<String?>(null) }
-  var busy by remember { mutableStateOf(false) }
-  var error by remember { mutableStateOf<String?>(null) }
+  val busy = submission == FormSubmission.Pending || submission == FormSubmission.Succeeded
+  val error = (submission as? FormSubmission.Failed)?.message
+  LaunchedEffect(submission) {
+    if (submission == FormSubmission.Succeeded) onDismiss()
+  }
   val busyState = rememberUpdatedState(busy)
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !busyState.value })
   val ready = project != null && source.isNotBlank() && target.isNotBlank() && source != target && title.isNotBlank()
@@ -69,7 +75,7 @@ internal fun CreateMergeRequestSheet(
           projectId = it.id
           source = ""
           target = it.defaultBranch.orEmpty()
-          error = null
+          onClearFailure()
         })
       } else {
         Text(project?.nameWithNamespace ?: "Choose a project", style = Gl.type.bodySmall, color = Gl.colors.textSecondary)
@@ -83,7 +89,7 @@ internal fun CreateMergeRequestSheet(
       }
       Text("Changes from the source branch will be proposed for the target branch.", style = Gl.type.meta, color = Gl.colors.textSecondary)
       OutlinedTextField(
-        value = title, onValueChange = { title = it; error = null },
+        value = title, onValueChange = { title = it; onClearFailure() },
         label = { Text("Title") }, enabled = !busy,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier.fillMaxWidth(), maxLines = 3,
@@ -104,13 +110,8 @@ internal fun CreateMergeRequestSheet(
       GlButton(
         text = if (draft) "Create draft merge request" else "Create merge request", loading = busy, enabled = ready && !busy,
         modifier = Modifier.fillMaxWidth(), onClick = {
-          busy = true
-          error = null
           val submittedTitle = if (draft && !title.trim().startsWith("Draft:", ignoreCase = true)) "Draft: ${title.trim()}" else title.trim()
-          onCreate(projectId, submittedTitle, source, target, description.text.takeIf { it.isNotBlank() }) {
-            busy = false
-            if (it == null) onDismiss() else error = it
-          }
+          onCreate(projectId, submittedTitle, source, target, description.text.takeIf { it.isNotBlank() })
         },
       )
       GlButton("Cancel", onClick = onDismiss, kind = GlButtonKind.Ghost, enabled = !busy, modifier = Modifier.fillMaxWidth())
@@ -128,7 +129,7 @@ internal fun CreateMergeRequestSheet(
           source = it.name
           if (title.isBlank()) title = it.name.substringAfterLast('/').replace('-', ' ').replace('_', ' ')
         } else target = it.name
-        error = null
+        onClearFailure()
         selecting = null
       },
       onDismiss = { selecting = null },

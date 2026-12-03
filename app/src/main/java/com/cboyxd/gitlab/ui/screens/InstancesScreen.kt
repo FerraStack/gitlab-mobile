@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -106,7 +107,9 @@ fun InstancesScreen(
   onOpenSecurity: () -> Unit = {},
 ) {
   var showAdd by rememberSaveable { mutableStateOf(false) }
-  var pendingRemoval by remember { mutableStateOf<GitLabInstance?>(null) }
+  // Kept by id so the confirmation survives a rotation; the account itself is looked up again.
+  var pendingRemovalId by rememberSaveable { mutableStateOf<String?>(null) }
+  val pendingRemoval = savedInstances.firstOrNull { it.id == pendingRemovalId }
 
   LaunchedEffect(openAddOnStart) {
     if (openAddOnStart) {
@@ -171,7 +174,7 @@ fun InstancesScreen(
                   GlIconAction(
                     icon = Icons.Outlined.DeleteOutline,
                     contentDescription = "Remove ${instance.name}",
-                    onClick = { pendingRemoval = instance },
+                    onClick = { pendingRemovalId = instance.id },
                     tint = Gl.colors.textSecondary,
                   )
                 },
@@ -218,7 +221,7 @@ fun InstancesScreen(
 
   pendingRemoval?.let { instance ->
     AlertDialog(
-      onDismissRequest = { pendingRemoval = null },
+      onDismissRequest = { pendingRemovalId = null },
       containerColor = Gl.colors.surface,
       title = { Text("Remove ${instance.name}?", style = Gl.type.sectionTitle, color = Gl.colors.textPrimary) },
       text = {
@@ -233,13 +236,13 @@ fun InstancesScreen(
           text = "Sign out",
           kind = GlButtonKind.Danger,
           onClick = {
-            pendingRemoval = null
+            pendingRemovalId = null
             onDeleteInstance(instance.id)
           },
         )
       },
       dismissButton = {
-        GlButton(text = "Cancel", kind = GlButtonKind.Ghost, onClick = { pendingRemoval = null })
+        GlButton(text = "Cancel", kind = GlButtonKind.Ghost, onClick = { pendingRemovalId = null })
       },
     )
   }
@@ -366,6 +369,7 @@ private fun AddServerSheet(
   }
 
   fun submit() {
+    if (busyState.value) return
     fieldError = null
     if (!validateUrl()) return
     when (method) {
@@ -484,6 +488,7 @@ private fun AddServerSheet(
               }
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             colors = fieldColors,
             modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).testTag("instance_token_input"),
           )
@@ -508,6 +513,7 @@ private fun AddServerSheet(
             singleLine = true,
             enabled = !busy,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             colors = fieldColors,
             modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).testTag("oauth_client_id_input"),
           )
@@ -521,12 +527,15 @@ private fun AddServerSheet(
         }
         SignInMethod.PASSWORD -> {
           Explanation("Works when the server allows password sign-in. If your account uses SSO, choose OAuth instead.")
+          // The locked fields never repeat the message once the code step owns it.
+          val userError = fieldError.takeIf { username.isBlank() && !loginState.needsTwoFactor }
+          val passwordError = fieldError.takeIf { username.isNotBlank() && password.isEmpty() && !loginState.needsTwoFactor }
           OutlinedTextField(
             value = username,
             onValueChange = { username = it; fieldError = null },
             label = { Text("Username or email") },
-            isError = fieldError != null && username.isBlank(),
-            supportingText = supporting(fieldError.takeIf { username.isBlank() }),
+            isError = userError != null,
+            supportingText = supporting(userError),
             singleLine = true,
             enabled = !busy && !loginState.needsTwoFactor,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
@@ -540,8 +549,8 @@ private fun AddServerSheet(
             value = password,
             onValueChange = { password = it; fieldError = null },
             label = { Text("Password") },
-            isError = fieldError != null && username.isNotBlank() && password.isEmpty(),
-            supportingText = supporting(fieldError.takeIf { username.isNotBlank() && password.isEmpty() }),
+            isError = passwordError != null,
+            supportingText = supporting(passwordError),
             singleLine = true,
             enabled = !busy && !loginState.needsTwoFactor,
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
@@ -555,6 +564,7 @@ private fun AddServerSheet(
               }
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             colors = fieldColors,
             modifier = Modifier.fillMaxWidth().testTag("instance_password_input"),
           )
@@ -568,6 +578,7 @@ private fun AddServerSheet(
               singleLine = true,
               enabled = !busy,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+              keyboardActions = KeyboardActions(onDone = { submit() }),
               colors = fieldColors,
               modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).testTag("two_factor_input"),
             )

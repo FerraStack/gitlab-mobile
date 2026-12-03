@@ -39,7 +39,7 @@ class ContributorsListTest {
           onRetry = {},
           onOpenIssue = {},
           onOpenMergeRequest = {},
-          onCreateMergeRequest = { _, _, _, _, _, _ -> },
+          onCreateMergeRequest = { _, _, _, _, _ -> },
           onLoadBranches = { _, _ -> Result.success(emptyList()) },
           onOpenPipeline = {},
           onRetryPipeline = {},

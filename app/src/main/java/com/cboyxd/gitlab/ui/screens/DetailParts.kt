@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -265,28 +266,32 @@ internal fun DetailReactionChip(
   selected: Boolean = false,
   enabled: Boolean = true,
   onClick: (() -> Unit)? = null,
+  modifier: Modifier = Modifier,
 ) {
   val c = Gl.colors
   val bg = if (selected) c.accentBg else c.surface2
   val border = if (selected) c.accent else c.border
   val fg = if (selected) c.accent else c.textPrimary
-  Row(
-    modifier = Modifier
-      .clip(CircleShape)
-      .background(bg)
-      .border(1.dp, border, CircleShape)
+  Box(
+    modifier = modifier
       .then(
-        if (onClick != null) {
-          Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = onClick)
-        } else Modifier
+        if (onClick != null) Modifier
+          .sizeIn(minWidth = GlSpace.touch, minHeight = GlSpace.touch)
+          .clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = onClick)
+        else Modifier
       )
-      .padding(horizontal = 10.dp, vertical = 4.dp)
       .semantics(mergeDescendants = true) { contentDescription = description },
-    verticalAlignment = Alignment.CenterVertically,
+    contentAlignment = Alignment.Center,
   ) {
-    Text(emoji, style = Gl.type.bodySmall)
-    Spacer(Modifier.width(6.dp))
-    Text(count.toString(), style = Gl.type.numeric, color = fg)
+    Row(
+      modifier = Modifier.clip(CircleShape).background(bg).border(1.dp, border, CircleShape)
+        .padding(horizontal = 10.dp, vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(emoji, style = Gl.type.bodySmall)
+      Spacer(Modifier.width(6.dp))
+      Text(count.toString(), style = Gl.type.numeric, color = fg)
+    }
   }
 }
 
@@ -373,7 +378,8 @@ internal fun ReactionRow(
   FlowRow(
     modifier = modifier,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
+    // Tappable chips already reserve a 48dp touch row, so they need no extra gap between rows.
+    verticalArrangement = Arrangement.spacedBy(if (showPicker) 0.dp else 6.dp),
   ) {
     reactions.forEach { reaction ->
       val busy = "$keyPrefix:${reaction.name}" in busyKeys
@@ -388,25 +394,28 @@ internal fun ReactionRow(
         selected = reaction.reactedByMe,
         enabled = canReact && onToggle != null && !busy,
         onClick = if (canReact && onToggle != null) ({ onToggle(reaction.name) }) else null,
+        modifier = Modifier.testTag("${keyPrefix}_reaction_${reaction.name}"),
       )
     }
     if (showPicker) {
       Box {
-        Row(
+        Box(
           modifier = Modifier
-            .clip(CircleShape)
-            .background(c.surface2)
-            .border(1.dp, c.border, CircleShape)
-            .clickable(role = Role.Button, onClickLabel = "Add reaction") { pickerOpen = true }
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-            .testTag("${keyPrefix}_add_reaction"),
-          verticalAlignment = Alignment.CenterVertically,
+            .testTag("${keyPrefix}_add_reaction")
+            .sizeIn(minWidth = GlSpace.touch, minHeight = GlSpace.touch)
+            .clickable(role = Role.Button, onClickLabel = "Add reaction") { pickerOpen = true },
+          contentAlignment = Alignment.Center,
         ) {
           Icon(
             Icons.Outlined.Add,
             contentDescription = "Add reaction",
             tint = c.textSecondary,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier
+              .clip(CircleShape)
+              .background(c.surface2)
+              .border(1.dp, c.border, CircleShape)
+              .padding(horizontal = 10.dp, vertical = 4.dp)
+              .size(16.dp),
           )
         }
         DropdownMenu(

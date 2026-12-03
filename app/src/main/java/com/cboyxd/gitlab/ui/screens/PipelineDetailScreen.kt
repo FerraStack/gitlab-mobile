@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -59,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -429,68 +431,129 @@ fun JobDetailScreen(
     when {
       job == null && state.job.error != null -> FullScreenState { ErrorState(state.job.error, onRetryLoad) }
       job == null -> FullScreenState { LoadingState(label = "Loading job") }
-      else -> {
-        Column(modifier = Modifier.padding(GlSpace.margin)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            PipelineStatusBadge(job.status)
-            job.duration?.toLong()?.takeIf { it > 0 }?.let {
-              Spacer(Modifier.width(GlSpace.tight))
-              Text(formatDuration(it), style = Gl.type.numeric, color = c.textSecondary)
+      else -> JobDetailBody(
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        summary = {
+          Column(Modifier.fillMaxWidth().testTag("job_summary").verticalScroll(rememberScrollState()).padding(GlSpace.margin)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              PipelineStatusBadge(job.status)
+              job.duration?.toLong()?.takeIf { it > 0 }?.let {
+                Spacer(Modifier.width(GlSpace.tight))
+                Text(formatDuration(it), style = Gl.type.numeric, color = c.textSecondary)
+              }
+              if (job.allowFailure) {
+                Spacer(Modifier.width(GlSpace.tight))
+                GlBadge("Allowed to fail")
+              }
+              Spacer(Modifier.weight(1f))
+              if (job.status in ACTIVE_STATUSES) {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(14.dp).semantics { contentDescription = "Refreshes while running" },
+                  strokeWidth = 1.5.dp,
+                  color = c.textTertiary,
+                )
+              }
             }
-            if (job.allowFailure) {
-              Spacer(Modifier.width(GlSpace.tight))
-              GlBadge("Allowed to fail")
+            val facts = listOfNotNull(
+              job.runner?.description?.takeIf { it.isNotBlank() }?.let { "Runner $it" },
+              job.startedAt?.takeIf { it.isNotBlank() }?.let { "started ${formatGitLabTime(it)}" },
+              job.finishedAt?.takeIf { it.isNotBlank() }?.let { "finished ${formatGitLabTime(it)}" },
+              job.coverage?.let { "coverage ${"%.1f".format(it)}%" },
+            )
+            if (facts.isNotEmpty()) {
+              Spacer(Modifier.height(6.dp))
+              Text(facts.joinToString(" · "), style = Gl.type.meta, color = c.textSecondary)
             }
-            Spacer(Modifier.weight(1f))
-            if (job.status in ACTIVE_STATUSES) {
-              CircularProgressIndicator(
-                modifier = Modifier.size(14.dp).semantics { contentDescription = "Refreshes while running" },
-                strokeWidth = 1.5.dp,
-                color = c.textTertiary,
+            if (job.status == "failed" && !job.failureReason.isNullOrBlank()) {
+              Spacer(Modifier.height(GlSpace.tight))
+              InlineError(message = humanFailure(job.failureReason))
+            }
+          }
+        },
+        actions = {
+          JobActions(job, canWrite, state.busy, onRetryJob, onPlayJob, onCancelJob, onDownloadArtifacts)
+        },
+        log = { JobLog(state = state, onRetryLoad = onRetryLoad, modifier = Modifier.fillMaxSize()) },
+      )
+    }
+  }
+}
+
+/** Actions are measured ahead of the scrollable facts so they never straddle the log boundary. */
+@Composable
+private fun JobDetailBody(
+  modifier: Modifier,
+  summary: @Composable () -> Unit,
+  actions: @Composable () -> Unit,
+  log: @Composable () -> Unit,
+) {
+  Layout(
+    modifier = modifier,
+    content = {
+      Box { summary() }
+      Box { actions() }
+      Box(propagateMinConstraints = true) { log() }
+    },
+  ) { (summaryNode, actionsNode, logNode), constraints ->
+    val loose = constraints.copy(minHeight = 0)
+    val controls = actionsNode.measure(loose)
+    val remaining = constraints.maxHeight - controls.height
+    // The log always gets at least half the remaining viewport, and room for its toolbar
+    // and output on short windows. Only the facts scroll when their natural height exceeds this.
+    val logReserve = maxOf(remaining / 2, minOf(112.dp.roundToPx(), remaining * 3 / 4))
+    val facts = summaryNode.measure(loose.copy(maxHeight = remaining - logReserve))
+    val logHeight = remaining - facts.height
+    val console = logNode.measure(loose.copy(minHeight = logHeight, maxHeight = logHeight))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+      facts.placeRelative(0, 0)
+      controls.placeRelative(0, facts.height)
+      console.placeRelative(0, facts.height + controls.height)
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun JobActions(
+  job: GitLabJob,
+  canWrite: Boolean,
+  busy: Boolean,
+  onRetryJob: () -> Unit,
+  onPlayJob: () -> Unit,
+  onCancelJob: () -> Unit,
+  onDownloadArtifacts: (String) -> Unit,
+) {
+  val showsJobAction = canWrite && (job.status in JOB_ACTIVE || job.status in JOB_ACTION_STATUSES)
+  Column(Modifier.fillMaxWidth()) {
+    if (showsJobAction || job.artifactsFile != null) {
+      FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(start = GlSpace.margin, end = GlSpace.margin, bottom = GlSpace.margin),
+        horizontalArrangement = Arrangement.spacedBy(GlSpace.tight),
+        verticalArrangement = Arrangement.spacedBy(GlSpace.tight),
+      ) {
+        if (showsJobAction) {
+          when (job.status) {
+            "failed", "canceled", "success" -> {
+              GlButton(text = "Retry job", onClick = onRetryJob, kind = GlButtonKind.Secondary, loading = busy, icon = Icons.Outlined.Refresh, modifier = Modifier.testTag("retry_job"))
+            }
+            "manual" -> {
+              GlButton(
+                text = "Run job",
+                onClick = onPlayJob,
+                loading = busy,
+                icon = Icons.Outlined.PlayArrow,
+                modifier = Modifier.testTag("run_job"),
               )
             }
-          }
-          val facts = listOfNotNull(
-            job.runner?.description?.takeIf { it.isNotBlank() }?.let { "Runner $it" },
-            job.startedAt?.takeIf { it.isNotBlank() }?.let { "started ${formatGitLabTime(it)}" },
-            job.finishedAt?.takeIf { it.isNotBlank() }?.let { "finished ${formatGitLabTime(it)}" },
-            job.coverage?.let { "coverage ${"%.1f".format(it)}%" },
-          )
-          if (facts.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(facts.joinToString(" · "), style = Gl.type.meta, color = c.textSecondary)
-          }
-          if (job.status == "failed" && !job.failureReason.isNullOrBlank()) {
-            Spacer(Modifier.height(GlSpace.tight))
-            InlineError(message = humanFailure(job.failureReason))
-          }
-          if (canWrite) {
-            when (job.status) {
-              "failed", "canceled", "success" -> {
-                Spacer(Modifier.height(GlSpace.tight))
-                GlButton(text = "Retry job", onClick = onRetryJob, kind = GlButtonKind.Secondary, loading = state.busy, icon = Icons.Outlined.Refresh)
-              }
-              "manual" -> {
-                Spacer(Modifier.height(GlSpace.tight))
-                GlButton(
-                  text = "Run job",
-                  onClick = onPlayJob,
-                  loading = state.busy,
-                  icon = Icons.Outlined.PlayArrow,
-                  modifier = Modifier.testTag("run_job"),
-                )
-              }
-              in JOB_ACTIVE -> {
-                Spacer(Modifier.height(GlSpace.tight))
-                GlButton(
-                  text = "Cancel job",
-                  onClick = onCancelJob,
-                  kind = GlButtonKind.Danger,
-                  loading = state.busy,
-                  icon = Icons.Outlined.Close,
-                  modifier = Modifier.testTag("cancel_job"),
-                )
-              }
+            in JOB_ACTIVE -> {
+              GlButton(
+                text = "Cancel job",
+                onClick = onCancelJob,
+                kind = GlButtonKind.Danger,
+                loading = busy,
+                icon = Icons.Outlined.Close,
+                modifier = Modifier.testTag("cancel_job"),
+              )
             }
           }
         }
@@ -500,15 +563,14 @@ fun JobDetailScreen(
             text = "Download artifacts · ${formatBytes(artifacts.size)}",
             onClick = { onDownloadArtifacts(artifactsFileName(job, artifacts.filename)) },
             kind = GlButtonKind.Secondary,
-            loading = state.busy,
+            loading = busy,
             icon = Icons.Outlined.Download,
-            modifier = Modifier.padding(start = GlSpace.margin, end = GlSpace.margin, bottom = GlSpace.margin).testTag("download_artifacts"),
+            modifier = Modifier.testTag("download_artifacts"),
           )
         }
-        GlDivider()
-        JobLog(state = state, onRetryLoad = onRetryLoad, modifier = Modifier.weight(1f))
       }
     }
+    GlDivider()
   }
 }
 
@@ -749,6 +811,7 @@ private fun humanFailure(reason: String): String = when (reason) {
 }
 
 /** Job states GitLab can cancel. */
+private val JOB_ACTION_STATUSES = setOf("failed", "canceled", "success", "manual")
 private val JOB_ACTIVE = setOf("running", "pending", "created", "preparing", "waiting_for_resource", "scheduled")
 
 /** "deploy-staging-42-artifacts.zip": names that stay apart in Downloads. */

@@ -336,7 +336,7 @@ class TabletScreenshotTest {
           issues = Loadable(Fakes.issues, loaded = true),
           projects = Fakes.projects,
           onSelectIssue = {},
-          onCreateIssue = { _, _, _, _, _ -> },
+          onCreateIssue = { _, _, _, _ -> },
           onRetry = {},
           onBack = {},
           modifier = Modifier.weight(0.42f).fillMaxHeight(),

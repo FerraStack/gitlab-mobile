@@ -37,7 +37,7 @@ class ListScreensTest {
         issues = Loadable(Fakes.issues, loaded = true),
         projects = Fakes.projects,
         onSelectIssue = { openedIssues += it },
-        onCreateIssue = { _, _, _, _, _ -> },
+        onCreateIssue = { _, _, _, _ -> },
         onRetry = {},
         onBack = {},
       )
@@ -50,7 +50,7 @@ class ListScreensTest {
         mergeRequests = Loadable(Fakes.mergeRequests, loaded = true),
         projects = Fakes.projects,
         onSelectMergeRequest = { openedMrs += it },
-        onCreateMergeRequest = { _, _, _, _, _, _ -> },
+        onCreateMergeRequest = { _, _, _, _, _ -> },
         onLoadBranches = { _, _ -> Result.success(emptyList()) },
         onRetry = {},
         onBack = {},

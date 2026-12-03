@@ -52,7 +52,7 @@ class NavigationStateCodecTest {
       ScreenDestination.FileViewer(projectId = 12L, filePath = "src/Main.kt", ref = "main"),
       ScreenDestination.FileViewer(projectId = 12L, filePath = "README.md", ref = null),
       ScreenDestination.CommitDetail(projectId = 12L, sha = "deadbeef"),
-      ScreenDestination.RunPipeline(projectId = 12L),
+      ScreenDestination.RunPipeline(projectId = 12L, entryId = 1_700_000_000_123L),
       ScreenDestination.PipelineDetail(projectId = 12L, pipelineId = 777L),
       ScreenDestination.JobDetail(projectId = 12L, jobId = 888L),
       ScreenDestination.ReleaseDetail(projectId = 12L, tagName = "v1.4.0"),

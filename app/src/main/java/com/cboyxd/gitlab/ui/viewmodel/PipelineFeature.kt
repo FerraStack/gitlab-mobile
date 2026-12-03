@@ -52,6 +52,12 @@ class PipelineFeature internal constructor(private val host: SessionHost) {
   internal fun onDestinationChanged(destination: ScreenDestination) {
     if (destination !is ScreenDestination.PipelineDetail) pipelineJob?.cancel()
     if (destination !is ScreenDestination.JobDetail) jobJob?.cancel()
+    // A finished request's result belongs to the form entry that made it: forget it once that
+    // entry is not the one on screen. Requests in flight stay until they answer.
+    host.state.update { s ->
+      val kept = s.runPipelineSubmissions.filter { (form, result) -> result == FormSubmission.Pending || form == destination }
+      if (kept.size == s.runPipelineSubmissions.size) s else s.copy(runPipelineSubmissions = kept)
+    }
   }
 
   /** Waits up to [delayMs] in the foreground; if backgrounded, pauses until foreground returns and refreshes at once. */
@@ -65,16 +71,33 @@ class PipelineFeature internal constructor(private val host: SessionHost) {
     }
   }
 
-  /** Runs a pipeline on [ref], opens it, and lets [onResult] know (null on success, else the reason). */
-  fun runPipeline(projectId: Long, ref: String, onResult: (String?) -> Unit) {
+  internal fun clearRunPipelineResult(form: ScreenDestination.RunPipeline) {
+    host.state.update {
+      if (it.runPipelineSubmissions[form] == null || it.runPipelineSubmissions[form] == FormSubmission.Pending) it
+      else it.copy(runPipelineSubmissions = it.runPipelineSubmissions - form)
+    }
+  }
+
+  /**
+   * The request is owned by [form], the entry that made it. [onStarted] removes that form only if it
+   * is still current, before opening the pipeline; another opening of the same project's form, or
+   * another project's form, is neither blocked by this request nor changed by its answer.
+   */
+  internal fun runPipeline(form: ScreenDestination.RunPipeline, ref: String, onStarted: () -> Boolean) {
+    if (host.state.value.runPipelineSubmissions[form] == FormSubmission.Pending) return
+    host.state.update { it.copy(runPipelineSubmissions = it.runPipelineSubmissions + (form to FormSubmission.Pending)) }
     host.session.launch {
-      host.api { host.repository.runPipeline(it, projectId, ref) }.fold(
+      host.api { host.repository.runPipeline(it, form.projectId, ref) }.fold(
         onSuccess = { pipeline ->
-          onResult(null)
+          host.state.update { it.copy(runPipelineSubmissions = it.runPipelineSubmissions - form) }
           host.notify("Started pipeline #${pipeline.id} on ${pipeline.ref.ifBlank { ref }}")
-          openPipeline(projectId, pipeline.id)
+          if (onStarted()) openPipeline(form.projectId, pipeline.id)
         },
-        onFailure = { onResult(it.userMessage()) },
+        onFailure = { error -> host.state.update { state ->
+          if (state.destination == form && state.pendingDestination == null) {
+            state.copy(runPipelineSubmissions = state.runPipelineSubmissions + (form to FormSubmission.Failed(error.userMessage())))
+          } else state.copy(runPipelineSubmissions = state.runPipelineSubmissions - form)
+        } },
       )
     }
   }

@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,14 +18,16 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CallSplit
@@ -33,26 +37,29 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cboyxd.gitlab.data.model.GitLabProject
@@ -73,6 +80,7 @@ import com.cboyxd.gitlab.ui.components.SwapIcon
 import com.cboyxd.gitlab.ui.theme.Gl
 import com.cboyxd.gitlab.ui.theme.GlRadius
 import com.cboyxd.gitlab.ui.theme.GlSpace
+import com.cboyxd.gitlab.ui.viewmodel.FormSubmission
 import com.cboyxd.gitlab.ui.viewmodel.Loadable
 
 private enum class ProjectFilter(val label: String) {
@@ -107,13 +115,21 @@ fun ProjectsScreen(
   refreshing: Boolean,
   onSelectProject: (Long) -> Unit,
   onToggleStar: (Long) -> Unit,
-  onCreateProject: (name: String, description: String, visibility: String, onResult: (String?) -> Unit) -> Unit,
+  createProjectSubmission: FormSubmission,
+  onCreateProject: (name: String, description: String, visibility: String) -> Unit,
+  onClearCreateProjectResult: () -> Unit,
+  onClearCreateProjectFailure: () -> Unit,
   onAddServer: () -> Unit,
   onBack: (() -> Unit)?,
   modifier: Modifier = Modifier,
 ) {
   var filter by rememberSaveable { mutableStateOf(ProjectFilter.ALL) }
   var showCreate by rememberSaveable { mutableStateOf(false) }
+  // Every explicit opening starts from a clean result; a finished one is otherwise kept for the dialog that observes it.
+  val openCreate = {
+    onClearCreateProjectResult()
+    showCreate = true
+  }
   val searching = !searchQuery.isNullOrBlank() && searchResults != null
   val feed = if (searching) searchResults!! else projects
   val visible = feed.data.filter { filter.matches(it) }
@@ -122,7 +138,7 @@ fun ProjectsScreen(
     if (onBack == null) {
       GlLargeHeader(title = title) {
         if (canCreate) {
-          GlIconAction(icon = Icons.Outlined.Add, contentDescription = "New project", onClick = { showCreate = true })
+          GlIconAction(icon = Icons.Outlined.Add, contentDescription = "New project", onClick = openCreate)
         }
       }
     } else {
@@ -199,7 +215,7 @@ fun ProjectsScreen(
                   else -> "Projects you're a member of or have starred appear here."
                 },
                 actionLabel = if (canCreate) "Create project" else null,
-                onAction = if (canCreate) ({ showCreate = true }) else null,
+                onAction = if (canCreate) openCreate else null,
               )
             }
           }
@@ -237,10 +253,14 @@ fun ProjectsScreen(
     }
   }
 
-  if (showCreate) {
+  if (showCreate && canCreate) {
     NewProjectDialog(
+      submission = createProjectSubmission,
+      // Keep a completed result until the next explicit opening. An outgoing activity may
+      // dismiss after its state was already saved with the modal open.
       onDismiss = { showCreate = false },
       onCreate = onCreateProject,
+      onClearFailure = onClearCreateProjectFailure,
     )
   }
 }
@@ -263,7 +283,7 @@ private fun ProjectRow(
             on = Icons.Filled.Star,
             off = Icons.Outlined.StarOutline,
             contentDescription = if (project.isStarred) "Unstar ${project.name}" else "Star ${project.name}",
-            tintOn = StarYellow,
+            tintOn = Gl.colors.star,
             tintOff = Gl.colors.textTertiary,
           )
         }
@@ -272,75 +292,97 @@ private fun ProjectRow(
   )
 }
 
-/** GitHub's starred yellow; only the filled star uses it. */
-private val StarYellow = androidx.compose.ui.graphics.Color(0xFFE3B341)
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NewProjectDialog(
+internal fun NewProjectDialog(
+  submission: FormSubmission,
   onDismiss: () -> Unit,
-  onCreate: (name: String, description: String, visibility: String, onResult: (String?) -> Unit) -> Unit,
+  onCreate: (name: String, description: String, visibility: String) -> Unit,
+  onClearFailure: () -> Unit,
 ) {
   var name by rememberSaveable { mutableStateOf("") }
   var description by rememberSaveable { mutableStateOf("") }
   var visibility by rememberSaveable { mutableStateOf("private") }
-  var busy by rememberSaveable { mutableStateOf(false) }
-  var error by rememberSaveable { mutableStateOf<String?>(null) }
+  var invalidName by rememberSaveable { mutableStateOf(false) }
+  val busy = submission == FormSubmission.Pending || submission == FormSubmission.Succeeded
+  val error = if (invalidName) "Enter a name for the project." else (submission as? FormSubmission.Failed)?.message
+  LaunchedEffect(submission) {
+    if (submission == FormSubmission.Succeeded) onDismiss()
+  }
   val c = Gl.colors
 
-  AlertDialog(
-    onDismissRequest = { if (!busy) onDismiss() },
-    containerColor = c.surface,
-    title = { Text("New project", style = Gl.type.title, color = c.textPrimary) },
-    text = {
-      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-          value = name,
-          onValueChange = { name = it; error = null },
-          label = { Text("Name") },
-          placeholder = { Text("my-project") },
-          singleLine = true,
-          enabled = !busy,
-          isError = error != null && name.isBlank(),
-          modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-          value = description,
-          onValueChange = { description = it },
-          label = { Text("Description (optional)") },
-          minLines = 2,
-          maxLines = 4,
-          enabled = !busy,
-          modifier = Modifier.fillMaxWidth(),
-        )
-        Text("Visibility", style = Gl.type.label, color = c.textSecondary)
-        Row(horizontalArrangement = Arrangement.spacedBy(GlSpace.tight)) {
-          listOf("private" to "Private", "internal" to "Internal", "public" to "Public").forEach { (value, label) ->
-            GlChip(text = label, selected = visibility == value, onClick = { if (!busy) visibility = value })
+  // A landscape phone with the keyboard up leaves about 120 dp for the dialog. The standard dialog padding
+  // (24 dp on every side, 48 dp of buttons) used all of it, so there the padding is tighter.
+  val compact = LocalConfiguration.current.screenHeightDp < 480
+  val edge = if (compact) 12.dp else 24.dp
+  val gap = if (compact) 4.dp else 16.dp
+  Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
+    Surface(
+      shape = AlertDialogDefaults.shape,
+      color = c.surface,
+      tonalElevation = AlertDialogDefaults.TonalElevation,
+      // The dialog ends above the keyboard, so Cancel and Create project stay in view while typing.
+      modifier = Modifier.sizeIn(minWidth = 280.dp, maxWidth = 560.dp).imePadding().semantics { paneTitle = "New project" },
+    ) {
+      Column(modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = edge, bottom = edge)) {
+        // Scrolls so the title, the fields, the visibility choices and the error stay reachable above the
+        // keyboard or in landscape; only the actions are pinned.
+        Column(
+          modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Text("New project", style = Gl.type.title, color = c.textPrimary, modifier = Modifier.semantics { heading() })
+          OutlinedTextField(
+            value = name,
+            onValueChange = {
+              name = it
+              invalidName = false
+              onClearFailure()
+            },
+            label = { Text("Name") },
+            placeholder = { Text("my-project") },
+            singleLine = true,
+            enabled = !busy,
+            isError = error != null && name.isBlank(),
+            modifier = Modifier.fillMaxWidth(),
+          )
+          OutlinedTextField(
+            value = description,
+            onValueChange = { description = it },
+            label = { Text("Description (optional)") },
+            minLines = 2,
+            maxLines = 4,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          Text("Visibility", style = Gl.type.label, color = c.textSecondary)
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(GlSpace.tight), verticalArrangement = Arrangement.spacedBy(GlSpace.tight)) {
+            listOf("private" to "Private", "internal" to "Internal", "public" to "Public").forEach { (value, label) ->
+              GlChip(text = label, selected = visibility == value, enabled = !busy, onClick = { visibility = value })
+            }
           }
+          error?.let { Text(it, style = Gl.type.meta, color = c.danger) }
         }
-        error?.let { Text(it, style = Gl.type.meta, color = c.danger) }
+        FlowRow(
+          modifier = Modifier.fillMaxWidth().padding(top = gap),
+          horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          GlButton(text = "Cancel", onClick = onDismiss, kind = GlButtonKind.Ghost, enabled = !busy)
+          GlButton(
+            text = "Create project",
+            loading = busy,
+            onClick = {
+              if (name.isBlank()) {
+                invalidName = true
+                return@GlButton
+              }
+              invalidName = false
+              onCreate(name, description, visibility)
+            },
+          )
+        }
       }
-    },
-    confirmButton = {
-      GlButton(
-        text = "Create project",
-        loading = busy,
-        onClick = {
-          if (name.isBlank()) {
-            error = "Enter a name for the project."
-            return@GlButton
-          }
-          busy = true
-          error = null
-          onCreate(name, description, visibility) { result ->
-            busy = false
-            if (result == null) onDismiss() else error = result
-          }
-        },
-      )
-    },
-    dismissButton = {
-      GlButton(text = "Cancel", onClick = onDismiss, kind = GlButtonKind.Ghost, enabled = !busy)
-    },
-  )
+    }
+  }
 }

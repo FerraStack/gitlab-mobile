@@ -104,6 +104,7 @@ internal object NavigationStateCodec {
       is ScreenDestination.RunPipeline -> {
         obj.put("type", "RunPipeline")
         obj.put("projectId", dest.projectId)
+        obj.put("entryId", dest.entryId)
       }
       is ScreenDestination.PipelineDetail -> {
         obj.put("type", "PipelineDetail")
@@ -189,7 +190,7 @@ internal object NavigationStateCodec {
         projectId = obj.optLong("projectId"),
         sha = obj.optString("sha", ""),
       )
-      "RunPipeline" -> ScreenDestination.RunPipeline(obj.optLong("projectId"))
+      "RunPipeline" -> ScreenDestination.RunPipeline(obj.optLong("projectId"), obj.optLong("entryId"))
       "PipelineDetail" -> ScreenDestination.PipelineDetail(
         projectId = obj.optLong("projectId"),
         pipelineId = obj.optLong("pipelineId"),

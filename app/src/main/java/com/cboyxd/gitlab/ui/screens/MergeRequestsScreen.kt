@@ -44,6 +44,7 @@ import com.cboyxd.gitlab.ui.components.MergeRequestRow
 import com.cboyxd.gitlab.ui.components.TruncationNotice
 import com.cboyxd.gitlab.ui.theme.Gl
 import com.cboyxd.gitlab.ui.theme.GlSpace
+import com.cboyxd.gitlab.ui.viewmodel.FormSubmission
 import com.cboyxd.gitlab.ui.viewmodel.Loadable
 
 private enum class MergeRequestFilter(val label: String, val emptyTitle: String) {
@@ -72,11 +73,13 @@ fun MergeRequestsScreen(
     source: String,
     target: String,
     description: String?,
-    onResult: (String?) -> Unit,
   ) -> Unit,
   onRetry: () -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
+  createSubmission: FormSubmission = FormSubmission.Idle,
+  onClearCreateResult: () -> Unit = {},
+  onClearCreateFailure: () -> Unit = {},
   truncated: Boolean = false,
   onOpenInBrowser: (() -> Unit)? = null,
 ) {
@@ -85,6 +88,11 @@ fun MergeRequestsScreen(
   var searching by rememberSaveable { mutableStateOf(false) }
   var query by rememberSaveable { mutableStateOf("") }
   var showCreate by rememberSaveable { mutableStateOf(false) }
+  // Every explicit opening starts from a clean result; a request in flight is kept.
+  val openCreate = {
+    onClearCreateResult()
+    showCreate = true
+  }
   val all = mergeRequests.data
   val projectOptions = listOf(ALL_PROJECTS) + all.mapNotNull { projectLabel(it.references?.full, it.webUrl) }.distinct().sorted()
   val inProject = all.filter { project == ALL_PROJECTS || projectLabel(it.references?.full, it.webUrl) == project }
@@ -107,7 +115,7 @@ fun MergeRequestsScreen(
             if (!searching) query = ""
           },
         )
-        GlIconAction(Icons.Outlined.Add, "New merge request", onClick = { showCreate = true })
+        GlIconAction(Icons.Outlined.Add, "New merge request", onClick = openCreate)
       },
     )
     if (searching) {
@@ -163,7 +171,7 @@ fun MergeRequestsScreen(
                 title = if (query.isNotBlank()) "No merge requests match “${query.trim()}”" else filter.emptyTitle,
                 body = "Merge requests assigned to you, created by you or awaiting your review show up here.",
                 actionLabel = "New merge request",
-                onAction = { showCreate = true },
+                onAction = openCreate,
               )
             }
           } else {
@@ -191,7 +199,9 @@ fun MergeRequestsScreen(
   if (showCreate) {
     CreateMergeRequestSheet(
       projects = projects,
+      submission = createSubmission,
       onCreate = onCreateMergeRequest,
+      onClearFailure = onClearCreateFailure,
       onLoadBranches = onLoadBranches,
       onDismiss = { showCreate = false },
     )

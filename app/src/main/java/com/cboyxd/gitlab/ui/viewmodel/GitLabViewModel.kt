@@ -746,6 +746,10 @@ class GitLabViewModel(
     projectMilestones = emptyMap(),
     drafts = emptyMap(),
     pendingStars = emptySet(),
+    createProjectSubmission = FormSubmission.Idle,
+    createIssueSubmission = FormSubmission.Idle,
+    createMergeRequestSubmission = FormSubmission.Idle,
+    runPipelineSubmissions = emptyMap(),
     project = ProjectDetailState(),
     file = FileState(),
     issueDetail = IssueDetailState(),
@@ -873,6 +877,7 @@ class GitLabViewModel(
   }
 
   fun startOAuthSignIn(name: String, url: String, clientId: String) {
+    if (_uiState.value.loginState.inProgress) return
     val id = clientId.trim()
     if (id.isEmpty()) {
       _uiState.update { it.copy(loginState = LoginState(isError = true, message = "Enter the OAuth application ID from your GitLab server.")) }
@@ -884,6 +889,7 @@ class GitLabViewModel(
       _uiState.update { it.copy(loginState = LoginState(isError = true, message = error.message ?: "Check the server address.")) }
       return
     }
+    _uiState.update { it.copy(loginState = LoginState(inProgress = true)) }
     viewModelScope.launch {
       val saved = runStorage {
         store.setGitLabComClientId(id)
@@ -1185,16 +1191,54 @@ class GitLabViewModel(
     }
   }
 
-  fun createProject(name: String, description: String, visibility: String, onResult: (String?) -> Unit) {
+  /** Explicit reopening of the dialog: drops a finished result, never a request in flight. */
+  fun clearCreateProjectResult() {
+    _uiState.update {
+      if (it.createProjectSubmission == FormSubmission.Pending) it
+      else it.copy(createProjectSubmission = FormSubmission.Idle)
+    }
+  }
+
+  /** An edit may only discard a failure. Success stays terminal for the dialog that observes it. */
+  fun clearCreateProjectFailure() {
+    _uiState.update {
+      if (it.createProjectSubmission is FormSubmission.Failed) it.copy(createProjectSubmission = FormSubmission.Idle)
+      else it
+    }
+  }
+
+  fun createProject(name: String, description: String, visibility: String) {
+    // Accept a request only from Idle or Failed: after Succeeded the dialog is about to close, and a
+    // queued second tap must not create a second project.
+    val current = _uiState.value.createProjectSubmission
+    if (current == FormSubmission.Pending || current == FormSubmission.Succeeded) return
+    _uiState.update { it.copy(createProjectSubmission = FormSubmission.Pending) }
     session.launch {
       api { repository.createProject(it, name.trim(), description, visibility) }.fold(
         onSuccess = { project ->
-          _uiState.update { s -> s.copy(projects = s.projects.copy(data = listOf(project) + s.projects.data.filterNot { it.id == project.id })) }
-          onResult(null)
+          _uiState.update { s -> s.copy(
+            projects = s.projects.copy(data = listOf(project) + s.projects.data.filterNot { it.id == project.id }),
+            createProjectSubmission = FormSubmission.Succeeded,
+          ) }
           notify("Created ${project.name}")
         },
-        onFailure = { error -> onResult(error.userMessage()) }
+        onFailure = { error -> _uiState.update { it.copy(createProjectSubmission = FormSubmission.Failed(error.userMessage())) } }
       )
+    }
+  }
+
+  fun runPipeline(form: ScreenDestination.RunPipeline, ref: String) {
+    val state = _uiState.value
+    if (state.destination != form || state.pendingDestination != null) return
+    ci.runPipeline(form, ref) {
+      val current = _uiState.value
+      if (current.destination == form && current.pendingDestination == null) {
+        // Pop synchronously: opening the new pipeline cancels any pending navigation.
+        _uiState.update { it.copy(backStack = it.backStack.dropLast(1)) }
+        persistNavState()
+        code.retrySection(ProjectSection.PIPELINES)
+        true
+      } else false
     }
   }
 
@@ -1321,7 +1365,18 @@ class GitLabViewModel(
     }
   }
 
-  fun createIssue(projectId: Long, title: String, description: String?, labels: String?, onResult: (String?) -> Unit) {
+  /** Explicit reopening of the New issue sheet: drops a finished result, never a request in flight. */
+  fun clearCreateIssueResult() {
+    _uiState.update {
+      if (it.createIssueSubmission == FormSubmission.Pending) it else it.copy(createIssueSubmission = FormSubmission.Idle)
+    }
+  }
+
+  fun createIssue(projectId: Long, title: String, description: String?, labels: String?) {
+    // One request at a time, and none after success: a tap queued behind a rotation must not post twice.
+    val current = _uiState.value.createIssueSubmission
+    if (current == FormSubmission.Pending || current == FormSubmission.Succeeded) return
+    _uiState.update { it.copy(createIssueSubmission = FormSubmission.Pending) }
     session.launch {
       api { repository.createIssue(it, projectId, title.trim(), description?.takeIf { d -> d.isNotBlank() }, labels?.takeIf { l -> l.isNotBlank() }) }.fold(
         onSuccess = { issue ->
@@ -1331,12 +1386,12 @@ class GitLabViewModel(
               project = if (s.project.projectId == projectId && s.project.issues.loaded) {
                 s.project.copy(issues = s.project.issues.copy(data = listOf(issue) + s.project.issues.data))
               } else s.project,
+              createIssueSubmission = FormSubmission.Succeeded,
             )
           }
-          onResult(null)
           notify("Issue #${issue.iid} created")
         },
-        onFailure = { error -> onResult(error.userMessage()) }
+        onFailure = { error -> _uiState.update { it.copy(createIssueSubmission = FormSubmission.Failed(error.userMessage())) } }
       )
     }
   }

@@ -2,9 +2,11 @@ package com.cboyxd.gitlab
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -207,7 +209,7 @@ class ReadmeScreenshotTest {
     projects = Fakes.projects,
     onSelectMergeRequest = {},
     onLoadBranches = { _, _ -> Result.success(emptyList()) },
-    onCreateMergeRequest = { _, _, _, _, _, _ -> },
+    onCreateMergeRequest = { _, _, _, _, _ -> },
     onRetry = {},
     onBack = {},
   )
@@ -256,11 +258,24 @@ class ReadmeScreenshotTest {
 
   private fun scrollToReadme() {
     rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("README.md"))
+    // A missing lazy item or a raw Markdown preview is not rendered content.
+    rule.waitUntil(timeoutMillis = 5_000) {
+      rule.onAllNodesWithText("Quick start").fetchSemanticsNodes().isNotEmpty()
+    }
+    rule.onNodeWithText("Quick start").assertIsDisplayed()
   }
 
   private fun openChangesTab() {
     rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("files changed", substring = true))
     rule.onNodeWithText("files changed", substring = true).performClick()
+    // Both files prepare their diff rows off the UI thread.
+    rule.waitUntil(timeoutMillis = 5_000) {
+      listOf("ignite()", "Now launches.").all { line ->
+        rule.onAllNodesWithText(line, substring = true).fetchSemanticsNodes().isNotEmpty()
+      }
+    }
+    rule.onNodeWithText("ignite()", substring = true).assertIsDisplayed()
+    rule.onNodeWithText("Now launches.", substring = true).assertIsDisplayed()
   }
 
   @Test fun readme_home_light() = capture("home", dark = false) { Home() }

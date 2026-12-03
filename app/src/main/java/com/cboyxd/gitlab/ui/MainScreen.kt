@@ -21,8 +21,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -106,6 +111,7 @@ import com.cboyxd.gitlab.ui.components.GlSectionHeader
 import com.cboyxd.gitlab.ui.screens.FileViewerScreen
 import com.cboyxd.gitlab.ui.screens.RunPipelineScreen
 import com.cboyxd.gitlab.ui.screens.StorageErrorState
+import com.cboyxd.gitlab.ui.viewmodel.FormSubmission
 import com.cboyxd.gitlab.ui.viewmodel.GitLabUiState
 import com.cboyxd.gitlab.ui.viewmodel.ProjectSection
 import com.cboyxd.gitlab.ui.viewmodel.emptyFeed
@@ -228,10 +234,7 @@ fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
   val showTopNav = uiState.destination is ScreenDestination.MainTabs && uiState.bootstrapped && uiState.storageError == null
 
   CompositionLocalProvider(LocalImageAuth provides imageAuth) {
-  Scaffold(
-    // Exposes test tags as resource ids so UI Automator (and screenshot redaction) can find them.
-    modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
-    containerColor = c.bg,
+  AppScaffoldLayout(
     snackbarHost = {
       SnackbarHost(snackbarHostState) { data ->
         Snackbar(
@@ -272,8 +275,7 @@ fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
         }
       }
     },
-  ) { innerPadding ->
-    Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+  ) {
       if (showTopNav && useRail) {
         NavigationRail(
           containerColor = c.surface,
@@ -399,7 +401,6 @@ fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
     }
   }
   }
-  }
 
   if (showSwitcher) {
     InstanceSwitcherSheet(
@@ -410,6 +411,27 @@ fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
         openServers(add)
       },
     )
+  }
+}
+
+/** The layout boundary shared by routed screens and the on-device inset fixtures. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun AppScaffoldLayout(
+  bottomBar: @Composable () -> Unit = {},
+  snackbarHost: @Composable () -> Unit = {},
+  content: @Composable RowScope.() -> Unit,
+) {
+  Scaffold(
+    // Expose test tags to Android accessibility and screenshot redaction.
+    modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
+    containerColor = Gl.colors.bg,
+    contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+    bottomBar = bottomBar,
+    snackbarHost = snackbarHost,
+  ) { innerPadding ->
+    // Apply the scaffold insets once. A child can still consume any remaining IME inset.
+    Row(Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding), content = content)
   }
 }
 
@@ -595,7 +617,10 @@ private fun Destination(
             refreshing = uiState.refreshing,
             onSelectProject = { viewModel.navigateTo(ScreenDestination.ProjectDetail(it)) },
             onToggleStar = viewModel::toggleProjectStar,
+            createProjectSubmission = uiState.createProjectSubmission,
             onCreateProject = viewModel::createProject,
+            onClearCreateProjectResult = viewModel::clearCreateProjectResult,
+            onClearCreateProjectFailure = viewModel::clearCreateProjectFailure,
             onAddServer = addServer,
             onBack = null,
           )
@@ -612,6 +637,8 @@ private fun Destination(
                 viewModel.openIssueInPane(issue)
               },
               onCreateIssue = viewModel::createIssue,
+              createSubmission = uiState.createIssueSubmission,
+              onClearCreateResult = viewModel::clearCreateIssueResult,
               onRetry = refreshDashboard,
               onBack = back,
               modifier = Modifier.weight(0.42f).fillMaxHeight(),
@@ -645,6 +672,8 @@ private fun Destination(
             projects = uiState.projects.data,
             onSelectIssue = viewModel::openIssue,
             onCreateIssue = viewModel::createIssue,
+            createSubmission = uiState.createIssueSubmission,
+            onClearCreateResult = viewModel::clearCreateIssueResult,
             onRetry = refreshDashboard,
             onBack = back,
             truncated = uiState.issuesTruncated,
@@ -663,6 +692,9 @@ private fun Destination(
                 viewModel.review.openInPane(mr)
               },
               onCreateMergeRequest = viewModel.review::create,
+              createSubmission = uiState.createMergeRequestSubmission,
+              onClearCreateResult = viewModel.review::clearCreateResult,
+              onClearCreateFailure = viewModel.review::clearCreateFailure,
               onLoadBranches = viewModel.review::branches,
               onRetry = refreshDashboard,
               onBack = back,
@@ -697,6 +729,9 @@ private fun Destination(
             projects = uiState.projects.data,
             onSelectMergeRequest = viewModel::openMergeRequest,
             onCreateMergeRequest = viewModel.review::create,
+            createSubmission = uiState.createMergeRequestSubmission,
+            onClearCreateResult = viewModel.review::clearCreateResult,
+            onClearCreateFailure = viewModel.review::clearCreateFailure,
             onLoadBranches = viewModel.review::branches,
             onRetry = refreshDashboard,
             onBack = back,
@@ -863,6 +898,9 @@ private fun Destination(
           onOpenIssue = viewModel::openIssue,
           onOpenMergeRequest = viewModel::openMergeRequest,
           onCreateMergeRequest = viewModel.review::create,
+          createSubmission = uiState.createMergeRequestSubmission,
+          onClearCreateResult = viewModel.review::clearCreateResult,
+          onClearCreateFailure = viewModel.review::clearCreateFailure,
           onLoadBranches = viewModel.review::branches,
           onOpenPipeline = { viewModel.ci.openPipeline(it.projectId, it.id) },
           onRetryPipeline = viewModel::retryPipeline,
@@ -923,16 +961,9 @@ private fun Destination(
         is ScreenDestination.RunPipeline -> RunPipelineScreen(
           projectPath = project.project.data?.pathWithNamespace,
           defaultRef = project.effectiveRef.orEmpty(),
-          onRun = { ref, done ->
-            viewModel.ci.runPipeline(destination.projectId, ref) { error ->
-              if (error == null) {
-                // Replace the form with the new pipeline (opened by runPipeline) and refresh the list.
-                viewModel.navigateBack()
-                viewModel.code.retrySection(ProjectSection.PIPELINES)
-              }
-              done(error)
-            }
-          },
+          submission = uiState.runPipelineSubmissions[destination] ?: FormSubmission.Idle,
+          onRun = { ref -> viewModel.runPipeline(destination, ref) },
+          onClearResult = { viewModel.ci.clearRunPipelineResult(destination) },
           onBack = back,
         )
         is ScreenDestination.PipelineDetail -> PipelineDetailScreen(
