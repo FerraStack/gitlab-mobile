@@ -294,8 +294,11 @@ class UiAuditDeviceTest {
       rule.waitForIdle()
     }
     fun keyboardTop() = checkNotNull(device.findObject(By.pkg(imePackage))) { "no keyboard window" }.visibleBounds.top
-    fun assertAboveKeyboard(text: String) {
-      rule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+    // Only the dialog content scrolls; Cancel and Create project are pinned actions in sibling slots,
+    // so they are asserted where they sit and never scrolled to.
+    fun assertAboveKeyboard(text: String, scrolls: Boolean = true) {
+      val node = rule.onNodeWithText(text)
+      (if (scrolls) node.performScrollTo() else node).assertIsDisplayed()
       val bounds = checkNotNull(device.findObject(By.textContains(text))) { "$text is not on screen" }.visibleBounds
       assertTrue(
         "$text is empty or behind the keyboard: $bounds, keyboard top ${keyboardTop()}",
@@ -311,7 +314,8 @@ class UiAuditDeviceTest {
     rule.waitForIdle()
     awaitKeyboard()
 
-    for (text in listOf("rocket", "Short_note", "Name is already taken", "Cancel", "Create project")) assertAboveKeyboard(text)
+    for (text in listOf("rocket", "Short_note", "Name is already taken")) assertAboveKeyboard(text)
+    for (text in listOf("Cancel", "Create project")) assertAboveKeyboard(text, scrolls = false)
     shot("new_project_keyboard_landscape")
     device.pressBack()
   }

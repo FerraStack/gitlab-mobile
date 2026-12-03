@@ -527,12 +527,15 @@ private fun AddServerSheet(
         }
         SignInMethod.PASSWORD -> {
           Explanation("Works when the server allows password sign-in. If your account uses SSO, choose OAuth instead.")
+          // The locked fields never repeat the message once the code step owns it.
+          val userError = fieldError.takeIf { username.isBlank() && !loginState.needsTwoFactor }
+          val passwordError = fieldError.takeIf { username.isNotBlank() && password.isEmpty() && !loginState.needsTwoFactor }
           OutlinedTextField(
             value = username,
             onValueChange = { username = it; fieldError = null },
             label = { Text("Username or email") },
-            isError = fieldError != null && username.isBlank(),
-            supportingText = supporting(fieldError.takeIf { username.isBlank() }),
+            isError = userError != null,
+            supportingText = supporting(userError),
             singleLine = true,
             enabled = !busy && !loginState.needsTwoFactor,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
@@ -546,8 +549,8 @@ private fun AddServerSheet(
             value = password,
             onValueChange = { password = it; fieldError = null },
             label = { Text("Password") },
-            isError = fieldError != null && username.isNotBlank() && password.isEmpty(),
-            supportingText = supporting(fieldError.takeIf { username.isNotBlank() && password.isEmpty() }),
+            isError = passwordError != null,
+            supportingText = supporting(passwordError),
             singleLine = true,
             enabled = !busy && !loginState.needsTwoFactor,
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),

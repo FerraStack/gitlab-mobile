@@ -48,6 +48,7 @@ class NewProjectDialogLayoutTest {
       }
     }
     rule.onNodeWithText("Name").performTextReplacement("rocket")
+    rule.onNodeWithText("Description (optional)").performScrollTo().performTextReplacement("Short note")
     rule.onNodeWithText("Public").performScrollTo().performClick()
     rule.runOnIdle { submission = FormSubmission.Failed("Name is already taken") }
 
@@ -59,8 +60,11 @@ class NewProjectDialogLayoutTest {
     rule.onNodeWithText("Name is already taken").performScrollTo().assertIsDisplayed()
     val shot = "src/test/screenshots/new_project_failed_${frame}_${if (dark) "dark" else "light"}.png"
     captureScreenRoboImage(filePath = shot)
+    // Both fields keep what was typed, and both actions stay pinned and whole without being scrolled to.
+    rule.onNodeWithText("Short note").assertExists()
+    rule.onNodeWithText("Cancel").assertIsDisplayed().assertIsEnabled()
     rule.onNodeWithText("Create project").assertIsDisplayed().assertIsEnabled().performClick()
-    assertEquals(listOf(Triple("rocket", "", "public")), requests)
+    assertEquals(listOf(Triple("rocket", "Short note", "public")), requests)
   }
 
   @Test fun large_text_light() = refusedForm(dark = false, fontScale = 2f, frame = "large_text")

@@ -261,7 +261,11 @@ internal fun SemanticsNodeInteraction.assertTextNotCut(): SemanticsNodeInteracti
   assertTrue("no text layout result", results.isNotEmpty())
   for (result in results) {
     val label = result.layoutInput.text.text
-    assertTrue("label overflows its layout: $label", !result.hasVisualOverflow)
+    assertTrue(
+      "label overflows its layout: $label (node ${result.size}, paragraph ${result.multiParagraph.width}x${result.multiParagraph.height}, " +
+        "lines ${result.lineCount}, constraints ${result.layoutInput.constraints})",
+      !result.hasVisualOverflow,
+    )
     val visible = node.boundsInRoot
     for (index in label.indices.filterNot { label[it].isWhitespace() }) {
       val glyph = result.getBoundingBox(index).translate(node.positionInRoot)
