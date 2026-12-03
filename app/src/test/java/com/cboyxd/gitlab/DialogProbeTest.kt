@@ -1,14 +1,20 @@
 package com.cboyxd.gitlab
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
@@ -26,65 +32,63 @@ import org.robolectric.annotation.GraphicsMode
 class DialogProbeTest {
   @get:Rule val rule = createComposeRule()
 
-  private fun fieldInAlert() {
-    rule.setContent { MaterialTheme {
-      AlertDialog(onDismissRequest = {}, confirmButton = {}, text = { OutlinedTextField("", {}, label = { Text("Name") }) })
-    } }
+  private fun checkIn(content: @androidx.compose.runtime.Composable () -> Unit) {
+    rule.setContent { MaterialTheme { content() } }
     rule.onNodeWithText("Name").assertExists()
   }
 
-  @Test fun p01_pixel8_material_alert_field() = fieldInAlert()
-
-  @Test fun p02_basic_text_field_in_dialog() {
-    rule.setContent { MaterialTheme { Dialog(onDismissRequest = {}) { Surface { Column { BasicTextField("hello", {}) } } } } }
-    rule.onNodeWithText("hello").assertExists()
+  @Test fun r01_alert_not_platform_width() = checkIn {
+    AlertDialog(
+      onDismissRequest = {}, confirmButton = {},
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+      text = { OutlinedTextField("", {}, label = { Text("Name") }) },
+    )
   }
 
-  @Test fun p03_disabled_field_in_dialog() {
-    rule.setContent { MaterialTheme { Dialog(onDismissRequest = {}) { Surface { Column {
-      OutlinedTextField("", {}, label = { Text("Name") }, enabled = false)
-    } } } } }
-    rule.onNodeWithText("Name").assertExists()
+  @Test fun r02_dialog_wide_box_no_field() = checkIn {
+    Dialog(onDismissRequest = {}) { Surface { Box(Modifier.width(500.dp).height(60.dp)) { Text("Name") } } }
   }
 
-  @Test @Config(qualifiers = "w411dp-h914dp-xhdpi", sdk = [36])
-  fun p04_phone_xhdpi() = fieldInAlert()
-
-  @Test @Config(qualifiers = "w800dp-h900dp-xxhdpi", sdk = [36])
-  fun p05_wide_portrait_xxhdpi() = fieldInAlert()
-
-  @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi", sdk = [36])
-  fun p06_tablet_control() = fieldInAlert()
-
-  @Test fun p07_no_dialog_control() {
-    rule.setContent { MaterialTheme { OutlinedTextField("", {}, label = { Text("Name") }) } }
-    rule.onNodeWithText("Name").assertExists()
+  @Test fun r03_dialog_narrow_field() = checkIn {
+    Dialog(onDismissRequest = {}) { Surface { Box(Modifier.width(150.dp)) { OutlinedTextField("", {}, label = { Text("Name") }, modifier = Modifier.fillMaxWidth()) } } }
   }
 
-  @Test fun p08_not_platform_width() {
-    rule.setContent { MaterialTheme {
-      Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface { Column { OutlinedTextField("", {}, label = { Text("Name") }) } }
-      }
-    } }
-    rule.onNodeWithText("Name").assertExists()
+  @Test fun r04_dialog_basic_field_narrow() = checkIn {
+    Dialog(onDismissRequest = {}) { Surface { Box(Modifier.width(100.dp)) { BasicTextField("Name", {}) } } }
   }
 
-  @Test @Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [35])
-  fun p09_sdk35() = fieldInAlert()
-
-  @Test fun p10_paused_clock() {
-    rule.mainClock.autoAdvance = false
-    rule.setContent { MaterialTheme {
-      AlertDialog(onDismissRequest = {}, confirmButton = {}, text = { OutlinedTextField("", {}, label = { Text("Name") }) })
-    } }
-    rule.mainClock.advanceTimeBy(500)
-    rule.onNodeWithText("Name").assertExists()
+  @Test fun r05_dialog_small_content() = checkIn {
+    Dialog(onDismissRequest = {}) { Surface { Box(Modifier.width(100.dp).height(40.dp)) { Text("Name") } } }
   }
 
-  @Test @Config(qualifiers = "w411dp-h914dp-xxhdpi", sdk = [36])
-  fun p11_phone_xxhdpi_explicit() = fieldInAlert()
+  @Test fun r06_dialog_tall_box() = checkIn {
+    Dialog(onDismissRequest = {}) { Surface { Box(Modifier.width(100.dp).height(1200.dp)) { Text("Name") } } }
+  }
 
-  @Test @Config(qualifiers = "w600dp-h900dp-xxhdpi", sdk = [36])
-  fun p12_w600_xxhdpi() = fieldInAlert()
+  @Test @Config(qualifiers = "w500dp-h900dp-xxhdpi", sdk = [36])
+  fun r07_w500() = checkIn {
+    AlertDialog(onDismissRequest = {}, confirmButton = {}, text = { OutlinedTextField("", {}, label = { Text("Name") }) })
+  }
+
+  @Test @Config(qualifiers = "w560dp-h900dp-xxhdpi", sdk = [36])
+  fun r08_w560() = checkIn {
+    AlertDialog(onDismissRequest = {}, confirmButton = {}, text = { OutlinedTextField("", {}, label = { Text("Name") }) })
+  }
+
+  @Test fun r09_plain_dialog_column_field_in_scroll_free_surface() = checkIn {
+    Dialog(onDismissRequest = {}) { Surface { Column { OutlinedTextField("", {}, label = { Text("Name") }, modifier = Modifier.width(200.dp)) } } }
+  }
+
+  @Test fun r10_alert_text_only_wide_phone() = checkIn {
+    AlertDialog(onDismissRequest = {}, confirmButton = {}, text = { Text("Name") })
+  }
+
+  @Test fun r11_alert_not_platform_width_wrapped() = checkIn {
+    AlertDialog(
+      onDismissRequest = {}, confirmButton = {},
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+      modifier = Modifier.width(300.dp),
+      text = { OutlinedTextField("", {}, label = { Text("Name") }) },
+    )
+  }
 }

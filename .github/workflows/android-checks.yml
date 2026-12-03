@@ -33,8 +33,6 @@ jobs:
         run: >-
           ./gradlew :app:testDebugUnitTest --rerun
           --tests 'com.cboyxd.gitlab.DialogProbeTest'
-          --tests 'com.cboyxd.gitlab.UiAuditFixesTest'
-          --tests 'com.cboyxd.gitlab.ThreadActionsTest.large_font*'
           -Proborazzi.test.record=true
           --continue --stacktrace --console=plain
       - name: Compare screenshots with the base branch and the committed images
