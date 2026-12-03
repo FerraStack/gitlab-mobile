@@ -319,10 +319,11 @@ internal fun NewProjectDialog(
   val c = Gl.colors
 
   // A landscape phone with the keyboard up leaves about 120 dp for the dialog. The standard dialog padding
-  // (24 dp on every side, 48 dp of buttons) used all of it, so there the padding is tighter.
+  // (24 dp on every side, 48 dp of buttons) used all of it, so there the padding is tighter. The pinned actions take
+  // 48 dp and a Description field with its floating label 64 dp, which leaves under 10 dp for the padding and gap.
   val compact = LocalConfiguration.current.screenHeightDp < 480
-  val edge = if (compact) 12.dp else 24.dp
-  val gap = if (compact) 4.dp else 16.dp
+  val edge = if (compact) 4.dp else 24.dp
+  val gap = if (compact) 0.dp else 16.dp
   Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
     Surface(
       shape = AlertDialogDefaults.shape,
