@@ -35,6 +35,16 @@ use the legacy `mipmap-{m,h,xh,xxh,xxxh}dpi/ic_launcher.webp` (rounded square) a
 48, 72, 96, 144 and 192 px with the mask applied. They are not covered by `verify.sh`;
 regenerate them from `icon-512.png` whenever it changes.
 
+The home-screen widget header does not use the adaptive layers: the foreground alone is a
+pale glyph that disappears on the white widget card. It shows the launcher tile instead,
+`drawable-nodpi/widget_header_art.webp` (128 px, the 192 px legacy `ic_launcher.webp` resized
+losslessly, so it is the same approved art with the same rounded-square mask), through
+`drawable/widget_header_icon.xml`. On the dark card the tile is almost the card colour (1.1 to
+2.0:1), so `drawable-night/widget_header_icon.xml` adds a 1 dp rim in the widget's secondary
+text colour (8.6:1). Regenerate the webp when `mipmap-xxxhdpi/ic_launcher.webp` changes:
+`magick mipmap-xxxhdpi/ic_launcher.webp -filter Lanczos -resize 128x128 -define webp:lossless=true drawable-nodpi/widget_header_art.webp`
+(run in `app/src/main/res`).
+
 ```
 branding/icon/tools/build.sh    # SVG layers -> VectorDrawables (python3)
 branding/icon/tools/verify.sh   # (no arguments) VectorDrawables -> SVG -> PNG, compared with icon-512.png
