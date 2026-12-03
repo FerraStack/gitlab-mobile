@@ -36,12 +36,12 @@ portrait="$audit#pipeline_form_clears_navigation_and_ime,$audit#merge_request_fo
 landscape="$audit#landscape_cutout_clears_back_and_first_column,$audit#new_project_dialog_stays_reachable_above_the_keyboard_in_landscape"
 cutout=com.android.internal.display.cutout.emulation.tall
 adb shell settings put secure show_ime_with_hard_keyboard 1
-for nav in gesture; do
+for nav in gesture three_button; do
   overlay=threebutton
   [[ "$nav" != gesture ]] || overlay=gestural
   adb shell cmd overlay enable-exclusive --category "com.android.internal.systemui.navbar.$overlay"
   adb shell cmd overlay list | tr -d '\r' | grep -Fx "[x] com.android.internal.systemui.navbar.$overlay"
-  for theme in light; do
+  for theme in light dark; do
     night=no
     [[ "$theme" != dark ]] || night=yes
     adb shell cmd uimode night "$night"

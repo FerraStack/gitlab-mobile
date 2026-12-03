@@ -31,7 +31,8 @@ jobs:
         # Screenshot tests record their images so pull requests can show them. The images aren't
         # task outputs, so a test task restored from the build cache would record none: --rerun.
         run: >-
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+          ./gradlew :app:testDebugUnitTest --rerun :app:lintDebug
+          :app:assembleDebug :app:assembleDebugAndroidTest
           -Proborazzi.test.record=true
           --continue --stacktrace --console=plain
       - name: Compare screenshots with the base branch and the committed images
