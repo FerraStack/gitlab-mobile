@@ -52,10 +52,6 @@ for nav in gesture; do
 
     adb shell cmd overlay enable-exclusive --category "$cutout"
     adb shell wm user-rotation lock 1
-    sleep 3
-    adb shell wm size | tee "$out/display-${nav}-${theme}.txt"
-    adb shell settings get system accelerometer_rotation | tee -a "$out/display-${nav}-${theme}.txt"
-    adb shell dumpsys window displays | grep -iE "rotation|orientation|cutout" | head -40 | tee -a "$out/display-${nav}-${theme}.txt"
     run_instrumentation "ui-audit-${nav}-${theme}-cutout" 2 \
       -e class "$landscape" -e audit_nav "$nav" -e audit_theme "$theme"
   done

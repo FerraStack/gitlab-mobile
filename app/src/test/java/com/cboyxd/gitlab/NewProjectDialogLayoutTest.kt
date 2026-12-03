@@ -1,11 +1,13 @@
 package com.cboyxd.gitlab
 
+import android.content.res.Configuration
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,11 +34,15 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [36])
 class NewProjectDialogLayoutTest {
-  @get:Rule val rule = createComposeRule()
+  @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
   private var submission by mutableStateOf<FormSubmission>(FormSubmission.Idle)
   private val requests = mutableListOf<Triple<String, String, String>>()
 
   private fun refusedForm(dark: Boolean, fontScale: Float, frame: String) {
+    // A dialog is a window of its own and takes its density from that window, not from the
+    // composition around it, so the font scale is set on the window's resources.
+    val resources = rule.activity.resources
+    resources.updateConfiguration(Configuration(resources.configuration).apply { this.fontScale = fontScale }, resources.displayMetrics)
     rule.setContent {
       AtFontScale(dark, fontScale) {
         NewProjectDialog(
@@ -47,6 +53,7 @@ class NewProjectDialogLayoutTest {
         )
       }
     }
+    assertEquals("the dialog is laid out at this font scale", fontScale, rule.onNodeWithText("New project").layoutDensity().fontScale, 0.01f)
     rule.onNodeWithText("Name").performTextReplacement("rocket")
     rule.onNodeWithText("Description (optional)").performScrollTo().performTextReplacement("Short note")
     rule.onNodeWithText("Public").performScrollTo().performClick()

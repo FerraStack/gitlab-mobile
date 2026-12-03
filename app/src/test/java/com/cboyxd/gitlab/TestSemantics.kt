@@ -3,6 +3,9 @@ package com.cboyxd.gitlab
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 
 /** Matches a node whose click action carries [label] (Modifier.clickable(onClickLabel = …)). */
 fun hasClickLabel(label: String) = SemanticsMatcher("click label = '$label'") {
@@ -21,3 +24,11 @@ fun hasClickLabel(label: String) = SemanticsMatcher("click label = '$label'") {
  * UiAuditDeviceTest.
  */
 const val DIALOG_FIELD_WINDOW = "+sw600dp"
+
+/** The density a text node was laid out with, read from its layout result. */
+internal fun SemanticsNodeInteraction.layoutDensity(): Density {
+  val results = mutableListOf<TextLayoutResult>()
+  val action = fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+  check(action != null && action(results) && results.isNotEmpty()) { "no text layout on the node" }
+  return results.first().layoutInput.density
+}

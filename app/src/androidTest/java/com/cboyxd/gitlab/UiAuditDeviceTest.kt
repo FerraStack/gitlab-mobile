@@ -43,6 +43,7 @@ import com.cboyxd.gitlab.ui.viewmodel.LoginState
 import com.cboyxd.gitlab.ui.viewmodel.MergeRequestDetailState
 import com.cboyxd.gitlab.ui.viewmodel.ProjectDetailState
 import com.cboyxd.gitlab.ui.viewmodel.ProjectSection
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -98,6 +99,19 @@ class UiAuditDeviceTest {
     device.dumpWindowHierarchy(file)
     return file.name
   }
+
+  /**
+   * Turns the device to landscape through the automation channel and waits for the activity that
+   * the rotation recreates. The activity under test is created before the test body runs, and
+   * with the launcher on top the display ignores a user-rotation setting made from the shell.
+   */
+  private fun rotateToLandscape() {
+    device.setOrientationLandscape()
+    rule.waitUntil(10_000) { rule.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
+    rule.waitForIdle()
+  }
+
+  @After fun unfreezeRotation() = device.unfreezeRotation()
 
   private fun insets(): WindowInsets = checkNotNull(rule.activity.window.decorView.rootWindowInsets)
 
@@ -232,6 +246,7 @@ class UiAuditDeviceTest {
   }
 
   @Test fun landscape_cutout_clears_back_and_first_column() {
+    rotateToLandscape()
     show { Pipeline() }
     assertEquals(windowState(), Configuration.ORIENTATION_LANDSCAPE, rule.activity.resources.configuration.orientation)
     val cutout = checkNotNull(insets().displayCutout) { "the landscape cutout overlay was not applied" }
@@ -289,6 +304,7 @@ class UiAuditDeviceTest {
    * it: the fields, the error and both actions must stay reachable above the keyboard.
    */
   @Test fun new_project_dialog_stays_reachable_above_the_keyboard_in_landscape() {
+    rotateToLandscape()
     show {
       NewProjectDialog(
         submission = FormSubmission.Failed("Name is already taken"),
