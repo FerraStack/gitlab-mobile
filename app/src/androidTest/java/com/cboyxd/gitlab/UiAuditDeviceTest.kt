@@ -302,7 +302,9 @@ class UiAuditDeviceTest {
       }
       // Cancel through the same channel as the tap that opened the dialog, then wait for it to close.
       checkNotNull(device.wait(Until.findObject(By.text("Cancel")), 5_000)) { "no Cancel in the dialog" }.click()
-      assertTrue("the dialog did not close", device.wait(Until.gone(By.text("Remove ${account.name}?")), 5_000))
+      val closed = device.wait(Until.gone(By.text("Remove ${account.name}?")), 5_000)
+      if (!closed) shot("remove_dialog_stuck_${account.name}")
+      assertTrue("the dialog did not close, tree in ${hierarchy("remove_dialog")}", closed)
     }
     rule.onNodeWithTag("instance_row_b").performClick()
     rule.runOnIdle { assertEquals(listOf("b"), switched) }
@@ -348,7 +350,7 @@ class UiAuditDeviceTest {
       )
       if (!scrolls) {
         // A pinned action is whole: what the device shows is as large as the control itself.
-        val box = node.fetchSemanticsNode().boundsInRoot
+        val box = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue(
           "$text is clipped: shows $bounds of ${box.width} x ${box.height} px",
           abs(bounds.width() - box.width) <= 2f && abs(bounds.height() - box.height) <= 2f,
