@@ -286,7 +286,8 @@ class UiAuditDeviceTest {
     }
     for (account in listOf(primary, secondary)) {
       // The icon carries the description and its button, one level up, is the clickable control.
-      val actions = device.findObjects(By.desc("Remove ${account.name}"))
+      // The tree is rebuilt after each dialog closes, so wait for the control to come back.
+      val actions = device.wait(Until.findObjects(By.desc("Remove ${account.name}")), 5_000).orEmpty()
       assertEquals("Remove ${account.name} controls, tree in ${hierarchy("accounts")}", 1, actions.size)
       val icon = actions.single()
       assertTrue("Remove ${account.name} is not inside a clickable control", icon.isClickable || icon.parent?.isClickable == true)
@@ -325,7 +326,10 @@ class UiAuditDeviceTest {
       assertTrue("the keyboard did not appear", device.wait(Until.hasObject(By.pkg(imePackage)), 10_000))
       rule.waitForIdle()
     }
-    fun keyboardTop() = checkNotNull(device.findObject(By.pkg(imePackage))) { "no keyboard window" }.visibleBounds.top
+    // The input method's window starts with a transparent strip above its keys; the keyboard proper is
+    // the topmost part that is more than a strip tall.
+    fun keyboardTop() = device.findObjects(By.pkg(imePackage)).map { it.visibleBounds }
+      .filter { it.height() >= 100 }.minOfOrNull { it.top } ?: error("no keyboard window")
     // Only the dialog content scrolls; Cancel and Create project are pinned actions in sibling slots,
     // so they are asserted where they sit and never scrolled to.
     fun assertAboveKeyboard(text: String, scrolls: Boolean = true) {
@@ -336,6 +340,14 @@ class UiAuditDeviceTest {
         "$text is empty or behind the keyboard: $bounds, keyboard top ${keyboardTop()}",
         !bounds.isEmpty && bounds.bottom <= keyboardTop(),
       )
+      if (!scrolls) {
+        // A pinned action is whole: what the device shows is as large as the control itself.
+        val box = node.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+          "$text is clipped: shows $bounds of ${box.width} x ${box.height} px",
+          abs(bounds.width() - box.width) <= 2f && abs(bounds.height() - box.height) <= 2f,
+        )
+      }
     }
 
     rule.onNodeWithText("Name").performClick()
@@ -348,7 +360,7 @@ class UiAuditDeviceTest {
 
     shot("new_project_keyboard_landscape")
     hierarchy("new_project_keyboard_landscape")
-    for (text in listOf("rocket", "Short_note", "Name is already taken")) assertAboveKeyboard(text)
+    for (text in listOf("New project", "rocket", "Short_note", "Name is already taken")) assertAboveKeyboard(text)
     for (text in listOf("Cancel", "Create project")) assertAboveKeyboard(text, scrolls = false)
     device.pressBack()
   }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -306,11 +308,19 @@ internal fun NewProjectDialog(
 
   AlertDialog(
     onDismissRequest = { if (!busy) onDismiss() },
+    // The dialog ends above the keyboard, so Cancel and Create project stay in view while typing.
+    modifier = Modifier.imePadding(),
     containerColor = c.surface,
-    title = { Text("New project", style = Gl.type.title, color = c.textPrimary) },
     text = {
-      // Scrolls so the fields, the visibility choices and the error stay reachable above the keyboard or in landscape.
+      // Scrolls so the fields, the visibility choices and the error stay reachable above the keyboard or in
+      // landscape. The title scrolls with them: pinned, it left no room for the fields in a short window.
       Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+          "New project",
+          style = Gl.type.title,
+          color = c.textPrimary,
+          modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
+        )
         OutlinedTextField(
           value = name,
           onValueChange = {

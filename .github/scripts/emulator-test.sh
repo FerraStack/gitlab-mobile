@@ -57,7 +57,6 @@ for nav in gesture; do
   done
 done
 
-adb shell am instrument -w -e class com.cboyxd.gitlab.DialogImeProbeTest com.cboyxd.gitlab.test/androidx.test.runner.AndroidJUnitRunner | tee "$out/probe.txt" || true
 if ! adb pull "$files/ui-audit" "$out/"; then
   echo "::error::Could not collect the UI audit screenshots."
   fail=1
