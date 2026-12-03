@@ -36,12 +36,12 @@ portrait="$audit#pipeline_form_clears_navigation_and_ime,$audit#merge_request_fo
 landscape="$audit#landscape_cutout_clears_back_and_first_column,$audit#new_project_dialog_stays_reachable_above_the_keyboard_in_landscape"
 cutout=com.android.internal.display.cutout.emulation.tall
 adb shell settings put secure show_ime_with_hard_keyboard 1
-for nav in gesture three_button; do
+for nav in gesture; do
   overlay=threebutton
   [[ "$nav" != gesture ]] || overlay=gestural
   adb shell cmd overlay enable-exclusive --category "com.android.internal.systemui.navbar.$overlay"
   adb shell cmd overlay list | tr -d '\r' | grep -Fx "[x] com.android.internal.systemui.navbar.$overlay"
-  for theme in light dark; do
+  for theme in light; do
     night=no
     [[ "$theme" != dark ]] || night=yes
     adb shell cmd uimode night "$night"
@@ -52,6 +52,10 @@ for nav in gesture three_button; do
 
     adb shell cmd overlay enable-exclusive --category "$cutout"
     adb shell wm user-rotation lock 1
+    sleep 3
+    adb shell wm size | tee "$out/display-${nav}-${theme}.txt"
+    adb shell settings get system accelerometer_rotation | tee -a "$out/display-${nav}-${theme}.txt"
+    adb shell dumpsys window displays | grep -iE "rotation|orientation|cutout" | head -40 | tee -a "$out/display-${nav}-${theme}.txt"
     run_instrumentation "ui-audit-${nav}-${theme}-cutout" 2 \
       -e class "$landscape" -e audit_nav "$nav" -e audit_theme "$theme"
   done

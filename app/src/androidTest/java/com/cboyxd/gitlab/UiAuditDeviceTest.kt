@@ -86,6 +86,19 @@ class UiAuditDeviceTest {
     assertTrue("could not capture $state", device.takeScreenshot(file) && file.length() > 0)
   }
 
+  /** Where the window is, for failure messages: the rotation the emulator really applied. */
+  private fun windowState(): String =
+    "orientation ${rule.activity.resources.configuration.orientation}, rotation ${rule.activity.display.rotation}, " +
+      "bounds ${rule.activity.windowManager.currentWindowMetrics.bounds}"
+
+  /** Saves what the accessibility tree shows, so a failed lookup can be read from the artifact. */
+  private fun hierarchy(state: String): String {
+    val folder = File(rule.activity.getExternalFilesDir(null), "ui-audit").apply { mkdirs() }
+    val file = File(folder, "hierarchy_${state}_${nav}_$theme.xml")
+    device.dumpWindowHierarchy(file)
+    return file.name
+  }
+
   private fun insets(): WindowInsets = checkNotNull(rule.activity.window.decorView.rootWindowInsets)
 
   private fun awaitIme(visible: Boolean) {
@@ -220,7 +233,7 @@ class UiAuditDeviceTest {
 
   @Test fun landscape_cutout_clears_back_and_first_column() {
     show { Pipeline() }
-    assertEquals(Configuration.ORIENTATION_LANDSCAPE, rule.activity.resources.configuration.orientation)
+    assertEquals(windowState(), Configuration.ORIENTATION_LANDSCAPE, rule.activity.resources.configuration.orientation)
     val cutout = checkNotNull(insets().displayCutout) { "the landscape cutout overlay was not applied" }
     assertTrue("fixture must place the notch at the first content column", cutout.safeInsetLeft > 0)
     val bars = insets().getInsets(WindowInsets.Type.systemBars())
@@ -258,7 +271,7 @@ class UiAuditDeviceTest {
     }
     for (account in listOf(primary, secondary)) {
       val actions = device.findObjects(By.desc("Remove ${account.name}").clickable(true))
-      assertEquals(1, actions.size)
+      assertEquals("Remove ${account.name} controls, tree in ${hierarchy("accounts")}", 1, actions.size)
       actions.single().click()
       rule.onNodeWithText("Remove ${account.name}?").assertIsDisplayed()
       rule.runOnIdle {
@@ -284,7 +297,7 @@ class UiAuditDeviceTest {
         onClearFailure = {},
       )
     }
-    assertEquals(Configuration.ORIENTATION_LANDSCAPE, rule.activity.resources.configuration.orientation)
+    assertEquals(windowState(), Configuration.ORIENTATION_LANDSCAPE, rule.activity.resources.configuration.orientation)
     // The dialog is a window of its own, so the keyboard is found as the input method's window.
     val imePackage = checkNotNull(
       Settings.Secure.getString(instrumentation.targetContext.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD),
