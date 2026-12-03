@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,11 +37,12 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -54,6 +56,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -306,69 +311,78 @@ internal fun NewProjectDialog(
   }
   val c = Gl.colors
 
-  AlertDialog(
-    onDismissRequest = { if (!busy) onDismiss() },
-    // The dialog ends above the keyboard, so Cancel and Create project stay in view while typing.
-    modifier = Modifier.imePadding(),
-    containerColor = c.surface,
-    text = {
-      // Scrolls so the fields, the visibility choices and the error stay reachable above the keyboard or in
-      // landscape. The title scrolls with them: pinned, it left no room for the fields in a short window.
-      Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-          "New project",
-          style = Gl.type.title,
-          color = c.textPrimary,
-          modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
-        )
-        OutlinedTextField(
-          value = name,
-          onValueChange = {
-            name = it
-            invalidName = false
-            onClearFailure()
-          },
-          label = { Text("Name") },
-          placeholder = { Text("my-project") },
-          singleLine = true,
-          enabled = !busy,
-          isError = error != null && name.isBlank(),
-          modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-          value = description,
-          onValueChange = { description = it },
-          label = { Text("Description (optional)") },
-          minLines = 2,
-          maxLines = 4,
-          enabled = !busy,
-          modifier = Modifier.fillMaxWidth(),
-        )
-        Text("Visibility", style = Gl.type.label, color = c.textSecondary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(GlSpace.tight), verticalArrangement = Arrangement.spacedBy(GlSpace.tight)) {
-          listOf("private" to "Private", "internal" to "Internal", "public" to "Public").forEach { (value, label) ->
-            GlChip(text = label, selected = visibility == value, enabled = !busy, onClick = { visibility = value })
+  // A landscape phone with the keyboard up leaves about 120 dp for the dialog. The standard dialog padding
+  // (24 dp on every side, 48 dp of buttons) used all of it, so there the padding is tighter.
+  val compact = LocalConfiguration.current.screenHeightDp < 480
+  val edge = if (compact) 12.dp else 24.dp
+  val gap = if (compact) 4.dp else 16.dp
+  Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
+    Surface(
+      shape = AlertDialogDefaults.shape,
+      color = c.surface,
+      tonalElevation = AlertDialogDefaults.TonalElevation,
+      // The dialog ends above the keyboard, so Cancel and Create project stay in view while typing.
+      modifier = Modifier.sizeIn(minWidth = 280.dp, maxWidth = 560.dp).imePadding().semantics { paneTitle = "New project" },
+    ) {
+      Column(modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = edge, bottom = edge)) {
+        // Scrolls so the title, the fields, the visibility choices and the error stay reachable above the
+        // keyboard or in landscape; only the actions are pinned.
+        Column(
+          modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Text("New project", style = Gl.type.title, color = c.textPrimary, modifier = Modifier.semantics { heading() })
+          OutlinedTextField(
+            value = name,
+            onValueChange = {
+              name = it
+              invalidName = false
+              onClearFailure()
+            },
+            label = { Text("Name") },
+            placeholder = { Text("my-project") },
+            singleLine = true,
+            enabled = !busy,
+            isError = error != null && name.isBlank(),
+            modifier = Modifier.fillMaxWidth(),
+          )
+          OutlinedTextField(
+            value = description,
+            onValueChange = { description = it },
+            label = { Text("Description (optional)") },
+            minLines = 2,
+            maxLines = 4,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          Text("Visibility", style = Gl.type.label, color = c.textSecondary)
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(GlSpace.tight), verticalArrangement = Arrangement.spacedBy(GlSpace.tight)) {
+            listOf("private" to "Private", "internal" to "Internal", "public" to "Public").forEach { (value, label) ->
+              GlChip(text = label, selected = visibility == value, enabled = !busy, onClick = { visibility = value })
+            }
           }
+          error?.let { Text(it, style = Gl.type.meta, color = c.danger) }
         }
-        error?.let { Text(it, style = Gl.type.meta, color = c.danger) }
+        FlowRow(
+          modifier = Modifier.fillMaxWidth().padding(top = gap),
+          horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          GlButton(text = "Cancel", onClick = onDismiss, kind = GlButtonKind.Ghost, enabled = !busy)
+          GlButton(
+            text = "Create project",
+            loading = busy,
+            onClick = {
+              if (name.isBlank()) {
+                invalidName = true
+                return@GlButton
+              }
+              invalidName = false
+              onCreate(name, description, visibility)
+            },
+          )
+        }
       }
-    },
-    confirmButton = {
-      GlButton(
-        text = "Create project",
-        loading = busy,
-        onClick = {
-          if (name.isBlank()) {
-            invalidName = true
-            return@GlButton
-          }
-          invalidName = false
-          onCreate(name, description, visibility)
-        },
-      )
-    },
-    dismissButton = {
-      GlButton(text = "Cancel", onClick = onDismiss, kind = GlButtonKind.Ghost, enabled = !busy)
-    },
-  )
+    }
+  }
 }

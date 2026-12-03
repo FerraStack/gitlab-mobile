@@ -7,17 +7,20 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.core.view.WindowCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -350,13 +353,17 @@ class UiAuditDeviceTest {
       }
     }
 
+    // Each field is typed into through the real keyboard, and the text must have landed in it
+    // before the next one is focused.
+    fun typeInto(field: String, text: String) {
+      rule.onNodeWithText(field).performSemanticsAction(SemanticsActions.RequestFocus)
+      awaitKeyboard()
+      device.executeShellCommand("input text $text")
+      rule.waitUntil(5_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    }
     rule.onNodeWithText("Name").performClick()
-    awaitKeyboard()
-    device.executeShellCommand("input text rocket")
-    rule.onNodeWithText("Description (optional)").performScrollTo().performClick()
-    device.executeShellCommand("input text Short_note")
-    rule.waitForIdle()
-    awaitKeyboard()
+    typeInto("Name", "rocket")
+    typeInto("Description (optional)", "Short_note")
 
     shot("new_project_keyboard_landscape")
     hierarchy("new_project_keyboard_landscape")
