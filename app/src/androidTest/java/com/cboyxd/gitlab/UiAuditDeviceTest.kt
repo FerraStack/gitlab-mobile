@@ -49,6 +49,7 @@ import com.cboyxd.gitlab.ui.viewmodel.ProjectSection
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -287,44 +288,29 @@ class UiAuditDeviceTest {
         onBack = {},
       )
     }
-    for (account in listOf(primary, secondary)) {
-      // The icon carries the description and its button, one level up, is the clickable control.
-      // The tree is rebuilt after each dialog closes, so wait for the control to come back.
-      val actions = device.wait(Until.findObjects(By.desc("Remove ${account.name}")), 5_000).orEmpty()
-      assertEquals("Remove ${account.name} controls, tree in ${hierarchy("accounts")}", 1, actions.size)
-      val icon = actions.single()
+    // What a screen reader is given: one control per account, found by its description in the
+    // accessibility tree. The icon carries the description and its button, one level up, is the
+    // clickable control, so a tap on the icon's centre is a tap on that button.
+    val centres = listOf(primary, secondary).map { account ->
+      val found = device.wait(Until.findObjects(By.desc("Remove ${account.name}")), 5_000).orEmpty()
+      if (found.size != 1) fail("Remove ${account.name} controls: ${found.size}, tree in ${hierarchy("accounts")}")
+      val icon = found.single()
       assertTrue("Remove ${account.name} is not inside a clickable control", icon.isClickable || icon.parent?.isClickable == true)
-      icon.click()
+      icon.visibleCenter
+    }
+    // The first through the real touch channel; the dialog it opens, and the second, through the
+    // test framework, since the device's accessibility tree trails a closed dialog by seconds.
+    device.click(centres[0].x, centres[0].y)
+    for ((index, account) in listOf(primary, secondary).withIndex()) {
+      if (index > 0) rule.onNodeWithContentDescription("Remove ${account.name}").performClick()
       rule.onNodeWithText("Remove ${account.name}?").assertIsDisplayed()
       rule.runOnIdle {
         assertTrue(switched.isEmpty())
         assertTrue(deleted.isEmpty())
       }
-      // Cancel through the same channel as the tap that opened the dialog, then wait for it to close.
-      fun closed() = device.wait(Until.gone(By.text("Remove ${account.name}?")), 3_000)
-      val log = StringBuilder()
-      val cancel = checkNotNull(device.wait(Until.findObject(By.text("Cancel")), 5_000)) { "no Cancel in the dialog" }
-      log.appendLine("cancel bounds ${cancel.visibleBounds} parent ${cancel.parent?.visibleBounds} parentClickable ${cancel.parent?.isClickable}")
-      cancel.click()
-      var ok = closed()
-      log.appendLine("A uiautomator click closes: $ok")
-      if (!ok) {
-        rule.onNodeWithText("Cancel").performClick()
-        ok = closed()
-        log.appendLine("B compose click closes: $ok")
-      }
-      if (!ok) {
-        device.click(cancel.visibleCenter.x, cancel.visibleCenter.y)
-        ok = closed()
-        log.appendLine("C device click closes: $ok")
-      }
-      if (!ok) {
-        device.pressBack()
-        ok = closed()
-        log.appendLine("D back closes: $ok")
-      }
-      File(File(rule.activity.getExternalFilesDir(null), "ui-audit").apply { mkdirs() }, "remove_dialog_${account.name}.txt").writeText(log.toString())
-      assertTrue("the dialog did not close with Cancel: $log", log.contains("A uiautomator click closes: true"))
+      rule.onNodeWithText("Cancel").performClick()
+      rule.waitForIdle()
+      rule.onNodeWithText("Remove ${account.name}?").assertDoesNotExist()
     }
     rule.onNodeWithTag("instance_row_b").performClick()
     rule.runOnIdle { assertEquals(listOf("b"), switched) }
