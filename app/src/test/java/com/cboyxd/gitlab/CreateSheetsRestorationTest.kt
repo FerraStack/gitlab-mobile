@@ -125,14 +125,14 @@ class CreateSheetsRestorationTest {
     assertEquals(listOf("Launch fails"), requests)
   }
 
-  @Test fun merge_request_sheet_offers_no_second_submit_after_rotation() {
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun merge_request_sheet_offers_no_second_submit_after_rotation() {
     submitMergeRequestAndRestore()
     rule.onNodeWithText("Create merge request").assertIsNotEnabled().performClick()
     rule.onNodeWithText("Cancel").assertIsNotEnabled()
     assertEquals(listOf("launch"), requests)
   }
 
-  @Test fun merge_request_sheet_keeps_a_failure_that_arrives_after_rotation() {
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun merge_request_sheet_keeps_a_failure_that_arrives_after_rotation() {
     submitMergeRequestAndRestore()
     rule.runOnIdle { submission = FormSubmission.Failed("Another open merge request exists") }
     rule.onNodeWithText("Another open merge request exists").assertExists()
@@ -144,7 +144,7 @@ class CreateSheetsRestorationTest {
     assertEquals(listOf("launch", "Launch fix"), requests)
   }
 
-  @Test fun merge_request_sheet_closes_when_success_arrives_after_rotation() {
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun merge_request_sheet_closes_when_success_arrives_after_rotation() {
     submitMergeRequestAndRestore()
     rule.runOnIdle { submission = FormSubmission.Succeeded }
     rule.onNodeWithText("New merge request", substring = false).assertDoesNotExist()

@@ -65,14 +65,14 @@ class CreateProjectRestorationTest {
     rule.onNodeWithContentDescription("Public, selected").assertIsNotEnabled()
   }
 
-  @Test fun success_closes_the_restored_dialog() {
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun success_closes_the_restored_dialog() {
     submitAndRestore()
     rule.runOnIdle { submission = FormSubmission.Succeeded }
     rule.onNodeWithText("New project").assertDoesNotExist()
     assertEquals(listOf("rocket"), requests)
   }
 
-  @Test fun failure_leaves_the_restored_dialog_editable_and_allows_retry() {
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun failure_leaves_the_restored_dialog_editable_and_allows_retry() {
     submitAndRestore()
     rule.runOnIdle { submission = FormSubmission.Failed("Name is already taken") }
     rule.onNodeWithText("Name is already taken").assertExists()
@@ -102,8 +102,8 @@ class CreateProjectRestorationTest {
     shot("restored_failed", dark)
   }
 
-  @Test fun restored_pending_light() = capturePending(dark = false)
-  @Test fun restored_pending_dark() = capturePending(dark = true)
-  @Test fun restored_failed_light() = captureFailed(dark = false)
-  @Test fun restored_failed_dark() = captureFailed(dark = true)
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun restored_pending_light() = capturePending(dark = false)
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun restored_pending_dark() = capturePending(dark = true)
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun restored_failed_light() = captureFailed(dark = false)
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun restored_failed_dark() = captureFailed(dark = true)
 }

@@ -138,7 +138,7 @@ class ThreadActionsTest {
     rule.onNodeWithText("Wrap lines").assertIsDisplayed()
   }
 
-  @Test fun file_picker_and_query_are_restored() {
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun file_picker_and_query_are_restored() {
     show()
     openFiles()
     rule.onNodeWithContentDescription("Choose changed file").performClick()

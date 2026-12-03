@@ -67,15 +67,15 @@ class NewProjectDialogLayoutTest {
     assertEquals(listOf(Triple("rocket", "Short note", "public")), requests)
   }
 
-  @Test fun large_text_light() = refusedForm(dark = false, fontScale = 2f, frame = "large_text")
-  @Test fun large_text_dark() = refusedForm(dark = true, fontScale = 2f, frame = "large_text")
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun large_text_light() = refusedForm(dark = false, fontScale = 2f, frame = "large_text")
+  @Test @Config(qualifiers = DIALOG_FIELD_WINDOW) fun large_text_dark() = refusedForm(dark = true, fontScale = 2f, frame = "large_text")
 
   @Test
-  @Config(qualifiers = "w800dp-h200dp-land-xxhdpi", sdk = [36])
+  @Config(qualifiers = "sw600dp-w800dp-h200dp-land-xxhdpi", sdk = [36])
   fun above_keyboard_light() = refusedForm(dark = false, fontScale = 1f, frame = "above_keyboard")
 
   @Test
-  @Config(qualifiers = "w800dp-h200dp-land-xxhdpi", sdk = [36])
+  @Config(qualifiers = "sw600dp-w800dp-h200dp-land-xxhdpi", sdk = [36])
   fun above_keyboard_dark() = refusedForm(dark = true, fontScale = 1f, frame = "above_keyboard")
 
   @Test
