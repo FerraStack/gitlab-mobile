@@ -33,6 +33,7 @@ adb pull "$files/emulator_notification_shade.png" "$out/" || echo "No shade scre
 
 audit=com.cboyxd.gitlab.UiAuditDeviceTest
 portrait="$audit#pipeline_form_clears_navigation_and_ime,$audit#merge_request_footer_clears_navigation,$audit#project_list_foot_clears_navigation,$audit#accessibility_tree_exposes_one_remove_per_account"
+landscape="$audit#landscape_cutout_clears_back_and_first_column,$audit#new_project_dialog_stays_reachable_above_the_keyboard_in_landscape"
 cutout=com.android.internal.display.cutout.emulation.tall
 adb shell settings put secure show_ime_with_hard_keyboard 1
 for nav in gesture three_button; do
@@ -51,8 +52,8 @@ for nav in gesture three_button; do
 
     adb shell cmd overlay enable-exclusive --category "$cutout"
     adb shell wm user-rotation lock 1
-    run_instrumentation "ui-audit-${nav}-${theme}-cutout" 1 \
-      -e class "$audit#landscape_cutout_clears_back_and_first_column" -e audit_nav "$nav" -e audit_theme "$theme"
+    run_instrumentation "ui-audit-${nav}-${theme}-cutout" 2 \
+      -e class "$landscape" -e audit_nav "$nav" -e audit_theme "$theme"
   done
 done
 

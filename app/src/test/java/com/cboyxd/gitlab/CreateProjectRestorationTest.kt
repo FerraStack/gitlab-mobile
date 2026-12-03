@@ -59,6 +59,10 @@ class CreateProjectRestorationTest {
     rule.onNodeWithText("Cancel").assertIsNotEnabled()
     assertEquals(listOf("rocket"), requests)
     rule.onNodeWithContentDescription("Public, selected").assertExists()
+    // The visibility choices are exposed as disabled while the request is pending, not as live actions.
+    rule.onNodeWithText("Private").assertIsNotEnabled()
+    rule.onNodeWithText("Internal").assertIsNotEnabled()
+    rule.onNodeWithContentDescription("Public, selected").assertIsNotEnabled()
   }
 
   @Test fun success_closes_the_restored_dialog() {
@@ -73,6 +77,9 @@ class CreateProjectRestorationTest {
     rule.runOnIdle { submission = FormSubmission.Failed("Name is already taken") }
     rule.onNodeWithText("Name is already taken").assertExists()
     rule.onNodeWithText("Cancel").assertIsEnabled()
+    // Operable again after the failure: a different visibility can be chosen.
+    rule.onNodeWithText("Internal").assertIsEnabled().performClick()
+    rule.onNodeWithContentDescription("Internal, selected").assertExists()
     rule.onNodeWithText("Name").assertIsEnabled().performTextReplacement("new-rocket")
     rule.onNodeWithText("Name is already taken").assertDoesNotExist()
     rule.onNodeWithText("Create project").assertIsEnabled().performClick()

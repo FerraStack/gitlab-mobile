@@ -22,6 +22,7 @@ import com.cboyxd.gitlab.ui.viewmodel.ScreenDestination
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -58,7 +59,7 @@ class RunPipelineTest {
         onRetry = {},
         onOpenIssue = {},
         onOpenMergeRequest = {},
-        onCreateMergeRequest = { _, _, _, _, _, _ -> },
+        onCreateMergeRequest = { _, _, _, _, _ -> },
         onLoadBranches = { _, _ -> Result.success(emptyList()) },
         onOpenPipeline = {},
         onRetryPipeline = {},
@@ -126,7 +127,11 @@ class RunPipelineTest {
     showSection()
     settle()
     rule.onNodeWithTag("run_pipeline").performClick()
-    assertEquals(listOf<ScreenDestination>(ScreenDestination.RunPipeline(1)), destinations)
+    val opened = destinations.single() as ScreenDestination.RunPipeline
+    assertEquals(1L, opened.projectId)
+    // Each opening is its own form entry, so a request made from one never lands on another.
+    rule.onNodeWithTag("run_pipeline").performClick()
+    assertNotEquals(opened, destinations.last())
   }
 
   @Test

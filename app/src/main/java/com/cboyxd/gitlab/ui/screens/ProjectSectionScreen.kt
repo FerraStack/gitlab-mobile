@@ -94,6 +94,7 @@ import com.cboyxd.gitlab.ui.components.Tone
 import com.cboyxd.gitlab.ui.components.destination
 import com.cboyxd.gitlab.ui.theme.Gl
 import com.cboyxd.gitlab.ui.theme.GlSpace
+import com.cboyxd.gitlab.ui.viewmodel.FormSubmission
 import com.cboyxd.gitlab.ui.viewmodel.Loadable
 import com.cboyxd.gitlab.ui.viewmodel.ProjectDetailState
 import com.cboyxd.gitlab.ui.viewmodel.ProjectSection
@@ -116,7 +117,7 @@ fun ProjectSectionScreen(
   onRetry: (ProjectSection) -> Unit,
   onOpenIssue: (GitLabIssue) -> Unit,
   onOpenMergeRequest: (GitLabMergeRequest) -> Unit,
-  onCreateMergeRequest: (Long, String, String, String, String?, (String?) -> Unit) -> Unit,
+  onCreateMergeRequest: (Long, String, String, String, String?) -> Unit,
   onLoadBranches: suspend (Long, String) -> Result<List<GitLabBranch>>,
   onOpenPipeline: (GitLabPipeline) -> Unit,
   onRetryPipeline: (GitLabPipeline) -> Unit,
@@ -129,13 +130,18 @@ fun ProjectSectionScreen(
   onSetIssueState: (String) -> Unit = {},
   onSetMergeRequestState: (String) -> Unit = {},
   onLoadMore: (ProjectSection) -> Unit = {},
+  createSubmission: FormSubmission = FormSubmission.Idle,
+  onClearCreateResult: () -> Unit = {},
+  onClearCreateFailure: () -> Unit = {},
 ) {
   val retry = { onRetry(section) }
   var creating by rememberSaveable(state.projectId) { mutableStateOf(false) }
   if (creating && state.project.data != null) {
     CreateMergeRequestSheet(
       projects = listOf(state.project.data),
+      submission = createSubmission,
       onCreate = onCreateMergeRequest,
+      onClearFailure = onClearCreateFailure,
       onLoadBranches = onLoadBranches,
       onDismiss = { creating = false },
     )
@@ -143,13 +149,16 @@ fun ProjectSectionScreen(
   Column(modifier = modifier.fillMaxSize().background(Gl.colors.bg)) {
     GlTopBar(title = section.title, overline = state.project.data?.nameWithNamespace, onBack = onBack) {
       if (section == ProjectSection.MERGE_REQUESTS && canWrite && state.project.data != null) {
-        com.cboyxd.gitlab.ui.components.GlIconAction(Icons.Outlined.Add, "New merge request", onClick = { creating = true })
+        com.cboyxd.gitlab.ui.components.GlIconAction(Icons.Outlined.Add, "New merge request", onClick = {
+          onClearCreateResult()
+          creating = true
+        })
       }
       if (section == ProjectSection.PIPELINES && canWrite && state.project.data != null) {
         com.cboyxd.gitlab.ui.components.GlIconAction(
           Icons.Outlined.PlayArrow,
           "Run pipeline",
-          onClick = { onNavigate(ScreenDestination.RunPipeline(state.projectId)) },
+          onClick = { onNavigate(ScreenDestination.RunPipeline.open(state.projectId)) },
           modifier = Modifier.testTag("run_pipeline"),
         )
       }

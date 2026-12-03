@@ -337,7 +337,25 @@ class ReviewFeature internal constructor(
   suspend fun branches(projectId: Long, search: String): Result<List<com.cboyxd.gitlab.data.model.GitLabBranch>> =
     host.api { host.repository.getBranches(it, projectId, search) }
 
-  fun create(projectId: Long, title: String, source: String, target: String, description: String?, onResult: (String?) -> Unit) {
+  /** Explicit reopening of the New merge request sheet: drops a finished result, never a request in flight. */
+  fun clearCreateResult() {
+    host.state.update {
+      if (it.createMergeRequestSubmission == FormSubmission.Pending) it else it.copy(createMergeRequestSubmission = FormSubmission.Idle)
+    }
+  }
+
+  /** An edit may only discard a failure. */
+  fun clearCreateFailure() {
+    host.state.update {
+      if (it.createMergeRequestSubmission is FormSubmission.Failed) it.copy(createMergeRequestSubmission = FormSubmission.Idle) else it
+    }
+  }
+
+  fun create(projectId: Long, title: String, source: String, target: String, description: String?) {
+    // One request at a time, and none after success: a tap queued behind a rotation must not post twice.
+    val current = host.state.value.createMergeRequestSubmission
+    if (current == FormSubmission.Pending || current == FormSubmission.Succeeded) return
+    host.state.update { it.copy(createMergeRequestSubmission = FormSubmission.Pending) }
     host.session.launch {
       host.api {
         host.repository.createMergeRequest(it, projectId, title.trim(), source.trim(), target.trim(), description?.takeIf { d -> d.isNotBlank() })
@@ -349,13 +367,13 @@ class ReviewFeature internal constructor(
               project = if (s.project.projectId == mr.projectId) s.project.copy(
                 mergeRequests = s.project.mergeRequests.copy(data = listOf(mr) + s.project.mergeRequests.data.filterNot { it.iid == mr.iid }),
               ) else s.project,
+              createMergeRequestSubmission = FormSubmission.Succeeded,
             )
           }
-          onResult(null)
           host.notify("Merge request !${mr.iid} created")
           open(mr)
         },
-        onFailure = { error -> onResult(error.userMessage()) }
+        onFailure = { error -> host.state.update { it.copy(createMergeRequestSubmission = FormSubmission.Failed(error.userMessage())) } }
       )
     }
   }

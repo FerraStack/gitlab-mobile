@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -468,15 +469,19 @@ fun <T> GlFilterRow(
   }
 }
 
-/** Selected chips take the accent outline and tint; the selected state is also announced. */
+/**
+ * Selected chips take the accent outline and tint; the selected state is also announced. A chip that
+ * is not [enabled] is dimmed and exposed as disabled, so a screen reader does not offer an action
+ * that does nothing.
+ */
 @Composable
-fun GlChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun GlChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
   val c = Gl.colors
   val shape = RoundedCornerShape(50)
   Box(
     modifier = modifier
       .heightIn(min = GlSpace.touch)
-      .pressable(onClick = onClick, role = Role.Tab),
+      .pressable(onClick = onClick, enabled = enabled, role = Role.Tab),
     contentAlignment = Alignment.Center,
   ) {
     Text(
@@ -485,6 +490,7 @@ fun GlChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
       color = if (selected) c.accent else c.textPrimary,
       maxLines = 1,
       modifier = Modifier
+        .alpha(if (enabled) 1f else 0.6f)
         .clip(shape)
         .background(if (selected) c.accentBg else c.surface2)
         .border(1.dp, if (selected) c.accent else c.border, shape)

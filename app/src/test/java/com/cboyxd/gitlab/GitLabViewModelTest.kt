@@ -57,6 +57,8 @@ class GitLabViewModelTest {
   private val gateWatchdogExpired = AtomicBoolean(false)
   private val createRequests = AtomicInteger()
   private val runRequests = AtomicInteger()
+  private val issueRequests = AtomicInteger()
+  private val mergeRequestRequests = AtomicInteger()
 
   @Before
   fun setUp() {
@@ -92,6 +94,18 @@ class GitLabViewModelTest {
             holdSubmission()
             if (attempt == 1) json("""{"message":"Reference not found"}""").setResponseCode(400)
             else json("""{"id":99,"project_id":1,"status":"success","ref":"main"}""").setResponseCode(201)
+          }
+          request.method == "POST" && path.endsWith("/api/v4/projects/1/issues") -> {
+            val attempt = issueRequests.incrementAndGet()
+            holdSubmission()
+            if (attempt == 1) json("""{"message":"Title is too long"}""").setResponseCode(400)
+            else json("""{"id":700,"iid":70,"project_id":1,"title":"Launch fails","state":"opened"}""").setResponseCode(201)
+          }
+          request.method == "POST" && path.endsWith("/api/v4/projects/1/merge_requests") -> {
+            val attempt = mergeRequestRequests.incrementAndGet()
+            holdSubmission()
+            if (attempt == 1) json("""{"message":"Another open merge request exists"}""").setResponseCode(409)
+            else json("""{"id":800,"iid":80,"project_id":1,"title":"Launch","state":"opened","source_branch":"feat","target_branch":"main"}""").setResponseCode(201)
           }
           path.endsWith("/api/v4/projects") -> {
             if (auth.contains("token-2")) {
@@ -280,26 +294,116 @@ class GitLabViewModelTest {
   }
 
   @Test
+  fun `new issue request is posted once across a rotation and keeps a delayed failure`() {
+    val vm = createBootstrappedViewModel()
+    val gate = CountDownLatch(1).also { submissionGate = it }
+
+    vm.createIssue(1, "Launch fails", null, null)
+    awaitUntil { issueRequests.get() == 1 }
+    assertEquals(FormSubmission.Pending, vm.uiState.value.createIssueSubmission)
+    // A recreated sheet reads Pending and its Create is unavailable; a stray second call is refused too.
+    vm.createIssue(1, "Launch fails", null, null)
+    vm.clearCreateIssueResult()
+    assertEquals(FormSubmission.Pending, vm.uiState.value.createIssueSubmission)
+    gate.countDown()
+    awaitUntil { vm.uiState.value.createIssueSubmission is FormSubmission.Failed }
+    assertEquals("Title is too long", (vm.uiState.value.createIssueSubmission as FormSubmission.Failed).message)
+    assertEquals(1, issueRequests.get())
+
+    vm.createIssue(1, "Launch fails", null, null)
+    awaitUntil { vm.uiState.value.createIssueSubmission == FormSubmission.Succeeded }
+    assertEquals(2, issueRequests.get())
+    // After success a queued tap posts nothing; an explicit reopening starts clean.
+    vm.createIssue(1, "Launch fails", null, null)
+    assertEquals(2, issueRequests.get())
+    vm.clearCreateIssueResult()
+    assertEquals(FormSubmission.Idle, vm.uiState.value.createIssueSubmission)
+  }
+
+  @Test
+  fun `new merge request is posted once across a rotation and keeps a delayed failure`() {
+    val vm = createBootstrappedViewModel()
+    val gate = CountDownLatch(1).also { submissionGate = it }
+
+    vm.review.create(1, "Launch", "feat", "main", null)
+    awaitUntil { mergeRequestRequests.get() == 1 }
+    assertEquals(FormSubmission.Pending, vm.uiState.value.createMergeRequestSubmission)
+    vm.review.create(1, "Launch", "feat", "main", null)
+    vm.review.clearCreateResult()
+    assertEquals(FormSubmission.Pending, vm.uiState.value.createMergeRequestSubmission)
+    gate.countDown()
+    awaitUntil { vm.uiState.value.createMergeRequestSubmission is FormSubmission.Failed }
+    assertEquals("Another open merge request exists", (vm.uiState.value.createMergeRequestSubmission as FormSubmission.Failed).message)
+    assertEquals(1, mergeRequestRequests.get())
+
+    // An edit discards the failure only.
+    vm.review.clearCreateFailure()
+    assertEquals(FormSubmission.Idle, vm.uiState.value.createMergeRequestSubmission)
+    vm.review.create(1, "Launch", "feat", "main", null)
+    awaitUntil { vm.uiState.value.createMergeRequestSubmission == FormSubmission.Succeeded }
+    assertEquals(2, mergeRequestRequests.get())
+    vm.review.create(1, "Launch", "feat", "main", null)
+    assertEquals(2, mergeRequestRequests.get())
+  }
+
+  @Test
   fun `pipeline submit can retry a delayed failure and opens only the successful pipeline`() {
     val vm = createBootstrappedViewModel()
-    val form = ScreenDestination.RunPipeline(1)
+    val form = ScreenDestination.RunPipeline.open(1)
     vm.navigateTo(form)
     awaitUntil { vm.uiState.value.destination == form }
     val gate = CountDownLatch(1).also { submissionGate = it }
 
-    vm.runPipeline(1, "release")
+    vm.runPipeline(form, "release")
     awaitUntil { runRequests.get() == 1 }
-    assertEquals(FormSubmission.Pending, vm.uiState.value.runPipelineSubmission)
-    vm.runPipeline(1, "release")
+    assertEquals(FormSubmission.Pending, vm.uiState.value.runPipelineSubmissions[form])
+    vm.runPipeline(form, "release")
     gate.countDown()
-    awaitUntil { vm.uiState.value.runPipelineSubmission is FormSubmission.Failed }
+    awaitUntil { vm.uiState.value.runPipelineSubmissions[form] is FormSubmission.Failed }
     assertEquals(form, vm.uiState.value.destination)
     assertEquals(1, runRequests.get())
 
-    vm.runPipeline(1, "main")
+    vm.runPipeline(form, "main")
     awaitUntil { vm.uiState.value.destination == ScreenDestination.PipelineDetail(1, 99) }
     assertEquals(2, runRequests.get())
     assertTrue(form !in vm.uiState.value.backStack)
+  }
+
+  @Test
+  fun `a held pipeline request survives rotation and never lands on a reopened form`() {
+    val vm = createBootstrappedViewModel()
+    val first = ScreenDestination.RunPipeline.open(1)
+    vm.navigateTo(first)
+    awaitUntil { vm.uiState.value.destination == first }
+    val gate = CountDownLatch(1).also { submissionGate = it }
+
+    vm.runPipeline(first, "release")
+    awaitUntil { runRequests.get() == 1 }
+
+    // Rotation recreates the activity, not the view model: the same entry still reads Pending, and
+    // the saved back stack keeps the entry id.
+    assertEquals(FormSubmission.Pending, vm.uiState.value.runPipelineSubmissions[first])
+    val restored = NavigationStateCodec.decode(NavigationStateCodec.encode(PersistedNavState("acc", BottomTab.HOME, listOf(first))))
+    assertEquals(first, restored!!.backStack.single())
+
+    // Back out and reopen the same project's form while the first request is still held.
+    vm.navigateBack()
+    awaitUntil { vm.uiState.value.destination == ScreenDestination.MainTabs }
+    val reopened = ScreenDestination.RunPipeline.open(1)
+    vm.navigateTo(reopened)
+    awaitUntil { vm.uiState.value.destination == reopened }
+    assertNull(vm.uiState.value.runPipelineSubmissions[reopened])
+
+    // The first request fails: its failure shows neither on nor navigates away from the reopened form.
+    gate.countDown()
+    awaitUntil { vm.uiState.value.runPipelineSubmissions.isEmpty() }
+    assertEquals(reopened, vm.uiState.value.destination)
+    assertNull(vm.uiState.value.runPipelineSubmissions[reopened])
+
+    // The reopened form submits on its own and opens the new pipeline.
+    vm.runPipeline(reopened, "main")
+    awaitUntil { vm.uiState.value.destination == ScreenDestination.PipelineDetail(1, 99) }
+    assertEquals(2, runRequests.get())
   }
 
   @Test

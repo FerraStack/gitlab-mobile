@@ -209,7 +209,7 @@ class ReadmeScreenshotTest {
     projects = Fakes.projects,
     onSelectMergeRequest = {},
     onLoadBranches = { _, _ -> Result.success(emptyList()) },
-    onCreateMergeRequest = { _, _, _, _, _, _ -> },
+    onCreateMergeRequest = { _, _, _, _, _ -> },
     onRetry = {},
     onBack = {},
   )

@@ -747,8 +747,9 @@ class GitLabViewModel(
     drafts = emptyMap(),
     pendingStars = emptySet(),
     createProjectSubmission = FormSubmission.Idle,
-    runPipelineSubmission = FormSubmission.Idle,
-    runPipelineProjectId = null,
+    createIssueSubmission = FormSubmission.Idle,
+    createMergeRequestSubmission = FormSubmission.Idle,
+    runPipelineSubmissions = emptyMap(),
     project = ProjectDetailState(),
     file = FileState(),
     issueDetail = IssueDetailState(),
@@ -1226,11 +1227,10 @@ class GitLabViewModel(
     }
   }
 
-  fun runPipeline(projectId: Long, ref: String) {
-    val form = ScreenDestination.RunPipeline(projectId)
+  fun runPipeline(form: ScreenDestination.RunPipeline, ref: String) {
     val state = _uiState.value
     if (state.destination != form || state.pendingDestination != null) return
-    ci.runPipeline(projectId, ref) {
+    ci.runPipeline(form, ref) {
       val current = _uiState.value
       if (current.destination == form && current.pendingDestination == null) {
         // Pop synchronously: opening the new pipeline cancels any pending navigation.
@@ -1365,7 +1365,18 @@ class GitLabViewModel(
     }
   }
 
-  fun createIssue(projectId: Long, title: String, description: String?, labels: String?, onResult: (String?) -> Unit) {
+  /** Explicit reopening of the New issue sheet: drops a finished result, never a request in flight. */
+  fun clearCreateIssueResult() {
+    _uiState.update {
+      if (it.createIssueSubmission == FormSubmission.Pending) it else it.copy(createIssueSubmission = FormSubmission.Idle)
+    }
+  }
+
+  fun createIssue(projectId: Long, title: String, description: String?, labels: String?) {
+    // One request at a time, and none after success: a tap queued behind a rotation must not post twice.
+    val current = _uiState.value.createIssueSubmission
+    if (current == FormSubmission.Pending || current == FormSubmission.Succeeded) return
+    _uiState.update { it.copy(createIssueSubmission = FormSubmission.Pending) }
     session.launch {
       api { repository.createIssue(it, projectId, title.trim(), description?.takeIf { d -> d.isNotBlank() }, labels?.takeIf { l -> l.isNotBlank() }) }.fold(
         onSuccess = { issue ->
@@ -1375,12 +1386,12 @@ class GitLabViewModel(
               project = if (s.project.projectId == projectId && s.project.issues.loaded) {
                 s.project.copy(issues = s.project.issues.copy(data = listOf(issue) + s.project.issues.data))
               } else s.project,
+              createIssueSubmission = FormSubmission.Succeeded,
             )
           }
-          onResult(null)
           notify("Issue #${issue.iid} created")
         },
-        onFailure = { error -> onResult(error.userMessage()) }
+        onFailure = { error -> _uiState.update { it.copy(createIssueSubmission = FormSubmission.Failed(error.userMessage())) } }
       )
     }
   }

@@ -1,6 +1,7 @@
 package com.cboyxd.gitlab
 
 import android.content.res.Configuration
+import android.provider.Settings
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.core.view.WindowCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -22,6 +24,7 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import com.cboyxd.gitlab.data.model.GitLabInstance
 import com.cboyxd.gitlab.data.model.GitLabIssue
 import com.cboyxd.gitlab.data.model.GitLabMergeRequest
@@ -29,6 +32,7 @@ import com.cboyxd.gitlab.data.model.GitLabProject
 import com.cboyxd.gitlab.ui.AppScaffoldLayout
 import com.cboyxd.gitlab.ui.screens.InstancesScreen
 import com.cboyxd.gitlab.ui.screens.MergeRequestDetailScreen
+import com.cboyxd.gitlab.ui.screens.NewProjectDialog
 import com.cboyxd.gitlab.ui.screens.ProjectSectionScreen
 import com.cboyxd.gitlab.ui.screens.RunPipelineScreen
 import com.cboyxd.gitlab.ui.theme.GitLabTheme
@@ -195,7 +199,7 @@ class UiAuditDeviceTest {
         onRetry = {},
         onOpenIssue = {},
         onOpenMergeRequest = {},
-        onCreateMergeRequest = { _, _, _, _, _, _ -> },
+        onCreateMergeRequest = { _, _, _, _, _ -> },
         onLoadBranches = { _, _ -> Result.success(emptyList()) },
         onOpenPipeline = {},
         onRetryPipeline = {},
@@ -265,5 +269,50 @@ class UiAuditDeviceTest {
     }
     rule.onNodeWithTag("instance_row_b").performClick()
     rule.runOnIdle { assertEquals(listOf("b"), switched) }
+  }
+
+  /**
+   * The New project dialog in landscape with the real keyboard up and both fields filled in through
+   * it: the fields, the error and both actions must stay reachable above the keyboard.
+   */
+  @Test fun new_project_dialog_stays_reachable_above_the_keyboard_in_landscape() {
+    show {
+      NewProjectDialog(
+        submission = FormSubmission.Failed("Name is already taken"),
+        onDismiss = {},
+        onCreate = { _, _, _ -> },
+        onClearFailure = {},
+      )
+    }
+    assertEquals(Configuration.ORIENTATION_LANDSCAPE, rule.activity.resources.configuration.orientation)
+    // The dialog is a window of its own, so the keyboard is found as the input method's window.
+    val imePackage = checkNotNull(
+      Settings.Secure.getString(instrumentation.targetContext.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD),
+    ).substringBefore('/')
+    fun awaitKeyboard() {
+      assertTrue("the keyboard did not appear", device.wait(Until.hasObject(By.pkg(imePackage)), 10_000))
+      rule.waitForIdle()
+    }
+    fun keyboardTop() = checkNotNull(device.findObject(By.pkg(imePackage))) { "no keyboard window" }.visibleBounds.top
+    fun assertAboveKeyboard(text: String) {
+      rule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+      val bounds = checkNotNull(device.findObject(By.textContains(text))) { "$text is not on screen" }.visibleBounds
+      assertTrue(
+        "$text is empty or behind the keyboard: $bounds, keyboard top ${keyboardTop()}",
+        !bounds.isEmpty && bounds.bottom <= keyboardTop(),
+      )
+    }
+
+    rule.onNodeWithText("Name").performClick()
+    awaitKeyboard()
+    device.executeShellCommand("input text rocket")
+    rule.onNodeWithText("Description (optional)").performScrollTo().performClick()
+    device.executeShellCommand("input text Short_note")
+    rule.waitForIdle()
+    awaitKeyboard()
+
+    for (text in listOf("rocket", "Short_note", "Name is already taken", "Cancel", "Create project")) assertAboveKeyboard(text)
+    shot("new_project_keyboard_landscape")
+    device.pressBack()
   }
 }

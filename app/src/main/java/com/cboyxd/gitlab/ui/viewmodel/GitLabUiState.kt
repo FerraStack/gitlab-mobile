@@ -70,8 +70,18 @@ sealed class ScreenDestination {
   data class ProjectSectionList(val projectId: Long, val section: ProjectSection) : ScreenDestination()
   data class FileViewer(val projectId: Long, val filePath: String, val ref: String? = null, val snippetId: Long? = null) : ScreenDestination()
   data class CommitDetail(val projectId: Long, val sha: String) : ScreenDestination()
-  /** The "Run pipeline" form for a project. */
-  data class RunPipeline(val projectId: Long) : ScreenDestination()
+  /**
+   * The "Run pipeline" form for a project. [entryId] tells two openings of the same project's form
+   * apart, so a request started from one never lands on another.
+   */
+  data class RunPipeline(val projectId: Long, val entryId: Long = 0) : ScreenDestination() {
+    companion object {
+      private val nextEntryId = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
+
+      /** A form entry no earlier one in this process, or in a restored back stack, shares. */
+      fun open(projectId: Long) = RunPipeline(projectId, nextEntryId.incrementAndGet())
+    }
+  }
   data class PipelineDetail(val projectId: Long, val pipelineId: Long) : ScreenDestination()
   data class JobDetail(val projectId: Long, val jobId: Long) : ScreenDestination()
   data class ReleaseDetail(val projectId: Long, val tagName: String) : ScreenDestination()
@@ -354,8 +364,11 @@ data class GitLabUiState(
   val pendingStars: Set<Long> = emptySet(),
 
   val createProjectSubmission: FormSubmission = FormSubmission.Idle,
-  val runPipelineSubmission: FormSubmission = FormSubmission.Idle,
-  val runPipelineProjectId: Long? = null,
+  /** The New issue and New merge request sheets: owned here so a rotation neither repeats nor loses a request. */
+  val createIssueSubmission: FormSubmission = FormSubmission.Idle,
+  val createMergeRequestSubmission: FormSubmission = FormSubmission.Idle,
+  /** Run pipeline requests by the form entry that made them: one entry never blocks another. */
+  val runPipelineSubmissions: Map<ScreenDestination.RunPipeline, FormSubmission> = emptyMap(),
 
   val project: ProjectDetailState = ProjectDetailState(),
   val file: FileState = FileState(),

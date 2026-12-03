@@ -637,6 +637,8 @@ private fun Destination(
                 viewModel.openIssueInPane(issue)
               },
               onCreateIssue = viewModel::createIssue,
+              createSubmission = uiState.createIssueSubmission,
+              onClearCreateResult = viewModel::clearCreateIssueResult,
               onRetry = refreshDashboard,
               onBack = back,
               modifier = Modifier.weight(0.42f).fillMaxHeight(),
@@ -670,6 +672,8 @@ private fun Destination(
             projects = uiState.projects.data,
             onSelectIssue = viewModel::openIssue,
             onCreateIssue = viewModel::createIssue,
+            createSubmission = uiState.createIssueSubmission,
+            onClearCreateResult = viewModel::clearCreateIssueResult,
             onRetry = refreshDashboard,
             onBack = back,
             truncated = uiState.issuesTruncated,
@@ -688,6 +692,9 @@ private fun Destination(
                 viewModel.review.openInPane(mr)
               },
               onCreateMergeRequest = viewModel.review::create,
+              createSubmission = uiState.createMergeRequestSubmission,
+              onClearCreateResult = viewModel.review::clearCreateResult,
+              onClearCreateFailure = viewModel.review::clearCreateFailure,
               onLoadBranches = viewModel.review::branches,
               onRetry = refreshDashboard,
               onBack = back,
@@ -722,6 +729,9 @@ private fun Destination(
             projects = uiState.projects.data,
             onSelectMergeRequest = viewModel::openMergeRequest,
             onCreateMergeRequest = viewModel.review::create,
+            createSubmission = uiState.createMergeRequestSubmission,
+            onClearCreateResult = viewModel.review::clearCreateResult,
+            onClearCreateFailure = viewModel.review::clearCreateFailure,
             onLoadBranches = viewModel.review::branches,
             onRetry = refreshDashboard,
             onBack = back,
@@ -888,6 +898,9 @@ private fun Destination(
           onOpenIssue = viewModel::openIssue,
           onOpenMergeRequest = viewModel::openMergeRequest,
           onCreateMergeRequest = viewModel.review::create,
+          createSubmission = uiState.createMergeRequestSubmission,
+          onClearCreateResult = viewModel.review::clearCreateResult,
+          onClearCreateFailure = viewModel.review::clearCreateFailure,
           onLoadBranches = viewModel.review::branches,
           onOpenPipeline = { viewModel.ci.openPipeline(it.projectId, it.id) },
           onRetryPipeline = viewModel::retryPipeline,
@@ -948,11 +961,9 @@ private fun Destination(
         is ScreenDestination.RunPipeline -> RunPipelineScreen(
           projectPath = project.project.data?.pathWithNamespace,
           defaultRef = project.effectiveRef.orEmpty(),
-          submission = uiState.runPipelineSubmission.takeIf {
-            it == FormSubmission.Pending || uiState.runPipelineProjectId == destination.projectId
-          } ?: FormSubmission.Idle,
-          onRun = { ref -> viewModel.runPipeline(destination.projectId, ref) },
-          onClearResult = viewModel.ci::clearRunPipelineResult,
+          submission = uiState.runPipelineSubmissions[destination] ?: FormSubmission.Idle,
+          onRun = { ref -> viewModel.runPipeline(destination, ref) },
+          onClearResult = { viewModel.ci.clearRunPipelineResult(destination) },
           onBack = back,
         )
         is ScreenDestination.PipelineDetail -> PipelineDetailScreen(

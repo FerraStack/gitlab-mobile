@@ -337,7 +337,7 @@ internal fun NewProjectDialog(
         Text("Visibility", style = Gl.type.label, color = c.textSecondary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(GlSpace.tight), verticalArrangement = Arrangement.spacedBy(GlSpace.tight)) {
           listOf("private" to "Private", "internal" to "Internal", "public" to "Public").forEach { (value, label) ->
-            GlChip(text = label, selected = visibility == value, onClick = { if (!busy) visibility = value })
+            GlChip(text = label, selected = visibility == value, enabled = !busy, onClick = { visibility = value })
           }
         }
         error?.let { Text(it, style = Gl.type.meta, color = c.danger) }
