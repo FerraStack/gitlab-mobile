@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.cboyxd.gitlab.data.model.GitLabArtifactsFile
@@ -252,7 +253,14 @@ internal fun AtFontScale(dark: Boolean, fontScale: Float, content: @Composable (
   }
 }
 
-/** Assert actual glyph boxes clear the visible viewport, including parent clipping. */
+/**
+ * Assert a label is shown whole: it is laid out again the way the node was measured, and no word
+ * is split across lines, no line is wider than the node and every glyph box lies inside the node.
+ *
+ * The result that semantics hands out is not usable directly. It is rebuilt at the full width the
+ * parent offered, so its paragraph is that wide (2118 px for a 168 px "Retry job") and
+ * [TextLayoutResult.hasVisualOverflow] is true for every label that took less than the offered width.
+ */
 internal fun SemanticsNodeInteraction.assertTextNotCut(): SemanticsNodeInteraction {
   val node = fetchSemanticsNode()
   val results = mutableListOf<TextLayoutResult>()
@@ -260,17 +268,30 @@ internal fun SemanticsNodeInteraction.assertTextNotCut(): SemanticsNodeInteracti
   assertTrue("no text layout on the node", action != null && action(results))
   assertTrue("no text layout result", results.isNotEmpty())
   for (result in results) {
-    val label = result.layoutInput.text.text
-    assertTrue(
-      "label overflows its layout: $label (node ${result.size}, paragraph ${result.multiParagraph.width}x${result.multiParagraph.height}, " +
-        "lines ${result.lineCount}, constraints ${result.layoutInput.constraints})",
-      !result.hasVisualOverflow,
+    val input = result.layoutInput
+    val label = input.text.text
+    val real = TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection).measure(
+      text = input.text,
+      style = input.style,
+      overflow = input.overflow,
+      softWrap = input.softWrap,
+      maxLines = input.maxLines,
+      constraints = input.constraints,
     )
+    val report = "label '$label': node ${node.size}, laid out ${real.size}, lines ${real.lineCount}, " +
+      "offered ${input.constraints}, semantics paragraph ${result.multiParagraph.width}"
+    println("assertTextNotCut $report")
+    assertTrue("label overflows its layout: $report", !real.hasVisualOverflow)
+    assertTrue("label is wider than its node: $report", real.size.width <= node.size.width && real.size.height <= node.size.height)
+    for (line in 1 until real.lineCount) {
+      val start = real.getLineStart(line)
+      assertTrue("label breaks a word at index $start: $report", label[start - 1].isWhitespace())
+    }
     val visible = node.boundsInRoot
     for (index in label.indices.filterNot { label[it].isWhitespace() }) {
-      val glyph = result.getBoundingBox(index).translate(node.positionInRoot)
+      val glyph = real.getBoundingBox(index).translate(node.positionInRoot)
       assertTrue(
-        "glyph $index of $label at $glyph is outside $visible",
+        "glyph $index of '$label' at $glyph is outside $visible",
         glyph.left >= visible.left - 1f && glyph.right <= visible.right + 1f &&
           glyph.top >= visible.top - 1f && glyph.bottom <= visible.bottom + 1f,
       )
