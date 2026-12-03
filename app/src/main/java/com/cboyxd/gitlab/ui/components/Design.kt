@@ -441,8 +441,10 @@ fun GlButton(
       Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
       Spacer(Modifier.width(8.dp))
     }
-    // Allocate the label's width after the fixed icon/spinner, and let it take the lines it needs.
-    Text(text = text, modifier = Modifier.weight(1f, fill = false), style = Gl.type.label, color = tint, textAlign = TextAlign.Center)
+    // The Row measures the label after the fixed icon/spinner, so it gets the width that is left and
+    // wraps onto more lines instead of being cut. (No weight: a weighted child is measured with no
+    // width at all when a parent such as FlowRow offers unbounded width.)
+    Text(text = text, style = Gl.type.label, color = tint, textAlign = TextAlign.Center)
   }
 }
 
