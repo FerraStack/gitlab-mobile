@@ -292,6 +292,13 @@ private fun ProjectRow(
   )
 }
 
+/**
+ * Lines the Description field reserves before it grows. In a compact window (a landscape phone with the keyboard up)
+ * the scrolling area above the pinned actions is about one field tall, and a second reserved line pushed the field's
+ * floating label under the top scroll edge.
+ */
+internal fun descriptionMinLines(compact: Boolean): Int = if (compact) 1 else 2
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NewProjectDialog(
@@ -350,7 +357,7 @@ internal fun NewProjectDialog(
             value = description,
             onValueChange = { description = it },
             label = { Text("Description (optional)") },
-            minLines = 2,
+            minLines = descriptionMinLines(compact),
             maxLines = 4,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
