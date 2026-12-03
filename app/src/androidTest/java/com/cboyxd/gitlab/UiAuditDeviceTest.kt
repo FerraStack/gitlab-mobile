@@ -301,10 +301,30 @@ class UiAuditDeviceTest {
         assertTrue(deleted.isEmpty())
       }
       // Cancel through the same channel as the tap that opened the dialog, then wait for it to close.
-      checkNotNull(device.wait(Until.findObject(By.text("Cancel")), 5_000)) { "no Cancel in the dialog" }.click()
-      val closed = device.wait(Until.gone(By.text("Remove ${account.name}?")), 5_000)
-      if (!closed) shot("remove_dialog_stuck_${account.name}")
-      assertTrue("the dialog did not close, tree in ${hierarchy("remove_dialog")}", closed)
+      fun closed() = device.wait(Until.gone(By.text("Remove ${account.name}?")), 3_000)
+      val log = StringBuilder()
+      val cancel = checkNotNull(device.wait(Until.findObject(By.text("Cancel")), 5_000)) { "no Cancel in the dialog" }
+      log.appendLine("cancel bounds ${cancel.visibleBounds} parent ${cancel.parent?.visibleBounds} parentClickable ${cancel.parent?.isClickable}")
+      cancel.click()
+      var ok = closed()
+      log.appendLine("A uiautomator click closes: $ok")
+      if (!ok) {
+        rule.onNodeWithText("Cancel").performClick()
+        ok = closed()
+        log.appendLine("B compose click closes: $ok")
+      }
+      if (!ok) {
+        device.click(cancel.visibleCenter.x, cancel.visibleCenter.y)
+        ok = closed()
+        log.appendLine("C device click closes: $ok")
+      }
+      if (!ok) {
+        device.pressBack()
+        ok = closed()
+        log.appendLine("D back closes: $ok")
+      }
+      File(File(rule.activity.getExternalFilesDir(null), "ui-audit").apply { mkdirs() }, "remove_dialog_${account.name}.txt").writeText(log.toString())
+      assertTrue("the dialog did not close with Cancel: $log", log.contains("A uiautomator click closes: true"))
     }
     rule.onNodeWithTag("instance_row_b").performClick()
     rule.runOnIdle { assertEquals(listOf("b"), switched) }
