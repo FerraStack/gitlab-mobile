@@ -285,9 +285,12 @@ class UiAuditDeviceTest {
       )
     }
     for (account in listOf(primary, secondary)) {
-      val actions = device.findObjects(By.desc("Remove ${account.name}").clickable(true))
+      // The icon carries the description and its button, one level up, is the clickable control.
+      val actions = device.findObjects(By.desc("Remove ${account.name}"))
       assertEquals("Remove ${account.name} controls, tree in ${hierarchy("accounts")}", 1, actions.size)
-      actions.single().click()
+      val icon = actions.single()
+      assertTrue("Remove ${account.name} is not inside a clickable control", icon.isClickable || icon.parent?.isClickable == true)
+      icon.click()
       rule.onNodeWithText("Remove ${account.name}?").assertIsDisplayed()
       rule.runOnIdle {
         assertTrue(switched.isEmpty())
@@ -343,9 +346,10 @@ class UiAuditDeviceTest {
     rule.waitForIdle()
     awaitKeyboard()
 
+    shot("new_project_keyboard_landscape")
+    hierarchy("new_project_keyboard_landscape")
     for (text in listOf("rocket", "Short_note", "Name is already taken")) assertAboveKeyboard(text)
     for (text in listOf("Cancel", "Create project")) assertAboveKeyboard(text, scrolls = false)
-    shot("new_project_keyboard_landscape")
     device.pressBack()
   }
 }
