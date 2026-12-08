@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -52,23 +53,63 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.cboyxd.gitlab.R
 import com.cboyxd.gitlab.ui.theme.Gl
+import com.cboyxd.gitlab.ui.theme.GlRadius
 import com.cboyxd.gitlab.ui.theme.GlSpace
 import com.cboyxd.gitlab.ui.theme.TanukiLightOrange
 import com.cboyxd.gitlab.ui.theme.TanukiOrange
 import com.cboyxd.gitlab.ui.theme.TanukiRed
 
-/** GitLab Tanuki mark. The only place brand orange appears. */
+/**
+ * The app's own Ember Glow mark, drawn from the launcher icon's two layers. The foreground is too
+ * pale for a white surface, so it keeps its tile; the dark theme adds the widget header's 1dp rim
+ * because the tile is nearly the page colour there.
+ */
+@Composable
+fun EmberGlowMark(modifier: Modifier = Modifier, size: Dp = 48.dp) {
+  val background = painterResource(R.drawable.ic_launcher_background)
+  val foreground = painterResource(R.drawable.ic_launcher_foreground)
+  val shape = RoundedCornerShape(GlRadius.inner)
+  val rim = if (Gl.colors.isDark) Modifier.border(1.dp, Gl.colors.textSecondary, shape) else Modifier
+  Canvas(
+    modifier = modifier
+      .size(size)
+      .semantics {
+        contentDescription = "GitLab Mobile logo"
+        role = Role.Image
+      }
+      .clip(shape)
+      .then(rim),
+  ) {
+    // An adaptive layer is 108 units wide and a launcher shows the middle 72 of them.
+    val layer = this.size * (108f / 72f)
+    // Whole pixels: a half-pixel offset (as at 420 dpi) resamples the layers and softens the mark.
+    val left = ((this.size.width - layer.width) / 2).roundToInt().toFloat()
+    val top = ((this.size.height - layer.height) / 2).roundToInt().toFloat()
+    translate(left, top) {
+      with(background) { draw(layer) }
+      with(foreground) { draw(layer) }
+    }
+  }
+}
+
+/** GitLab Tanuki mark: identifies a GitLab server. The only place brand orange appears. */
 @Composable
 fun GitLabTanukiIcon(modifier: Modifier = Modifier, size: Dp = 28.dp) {
   Canvas(modifier = modifier.size(size)) {

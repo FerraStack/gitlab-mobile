@@ -46,6 +46,13 @@ text colour (8.6:1). Regenerate the webp when `mipmap-xxxhdpi/ic_launcher.webp` 
 `magick mipmap-xxxhdpi/ic_launcher.webp -filter Lanczos -resize 128x128 -define webp:lossless=true drawable-nodpi/widget_header_art.webp`
 (run in `app/src/main/res`).
 
+## App lock screen
+
+The app lock screen shows the same mark through `EmberGlowMark` (`ui/components/CommonComponents.kt`):
+the background and foreground VectorDrawables, cropped to the 72 dp visible window in a 48 dp rounded
+square, with the widget header's 1 dp rim in the dark theme. It reads the generated drawables, so it
+follows the SVG masters. Rows that name a GitLab server keep the GitLab mark.
+
 ## Notification icon
 
 `ic_notification.svg` is the status-bar (small) icon, generated into
