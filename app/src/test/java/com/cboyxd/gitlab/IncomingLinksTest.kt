@@ -1,5 +1,6 @@
 package com.cboyxd.gitlab
 
+import com.cboyxd.gitlab.data.auth.GitLabAuth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,11 +24,13 @@ class IncomingLinksTest {
 
   @Test
   fun `the oauth redirect is not a web link`() {
-    val redirect = "com.cboyxd.gitlab://oauth?code=abc&state=xyz"
+    val redirect = "${GitLabAuth.REDIRECT_URI}?code=abc&state=xyz"
     assertTrue(IncomingLinks.isOAuthRedirect(redirect))
-    assertTrue(IncomingLinks.isOAuthRedirect("COM.CBOYXD.GITLAB://OAuth"))
-    assertTrue(IncomingLinks.isOAuthRedirect("com.cboyxd.gitlab://oauth/extra"))
-    assertFalse(IncomingLinks.isOAuthRedirect("com.cboyxd.gitlab://oauth-not"))
+    assertTrue(IncomingLinks.isOAuthRedirect(GitLabAuth.REDIRECT_URI.uppercase()))
+    assertTrue(IncomingLinks.isOAuthRedirect("${GitLabAuth.REDIRECT_URI}/extra"))
+    assertFalse(IncomingLinks.isOAuthRedirect("${GitLabAuth.REDIRECT_URI}-not"))
+    // Unit tests run the debug variant: the release install's redirect is not this build's.
+    assertFalse(IncomingLinks.isOAuthRedirect("com.cboyxd.gitlab://oauth?code=abc&state=xyz"))
     assertFalse(IncomingLinks.isOAuthRedirect("https://gitlab.com/oauth/authorize"))
     assertNull(IncomingLinks.webUrl(VIEW, redirect, "https://gitlab.com/gitlab-org/gitlab"))
     assertNull(IncomingLinks.webUrl(SEND, redirect, "https://gitlab.example.com/group/proj"))

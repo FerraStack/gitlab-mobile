@@ -84,6 +84,8 @@ jobs:
         run: |
           set -euo pipefail
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          package="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump packagename app/build/outputs/apk/release/app-release.apk)"
+          [ "$package" = com.cboyxd.gitlab ] || { echo "::error::release APK is $package, not com.cboyxd.gitlab"; exit 1; }
           jarsigner -verify app/build/outputs/bundle/release/app-release.aab
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/gitlab-mobile-${VERSION}.apk"

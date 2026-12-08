@@ -1,5 +1,6 @@
 package com.cboyxd.gitlab.data.auth
 
+import com.cboyxd.gitlab.BuildConfig
 import com.cboyxd.gitlab.data.api.normalizeBaseUrl
 import java.net.URLEncoder
 import java.security.MessageDigest
@@ -29,7 +30,8 @@ object GitLabAuth {
     statusOk = true,
     authKind = KIND_PUBLIC,
   )
-  const val REDIRECT_URI = "com.cboyxd.gitlab://oauth"
+  /** The scheme is the applicationId, as in the manifest: `com.cboyxd.gitlab://oauth` in releases. */
+  const val REDIRECT_URI = BuildConfig.APPLICATION_ID + "://oauth"
   const val OAUTH_SCOPE = "api"
   const val PROVIDER_GOOGLE = "google_oauth2"
   const val PROVIDER_GITHUB = "github"

@@ -35,7 +35,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
@@ -44,7 +44,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:label="@string/app_name"
+            android:label="${appLabel}"
             android:theme="@style/Theme.MyApplication">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -57,9 +57,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
+                <!-- The OAuth redirect (GitLabAuth.REDIRECT_URI). Per applicationId, so a debug build
+                     never offers to receive the release install's sign-in. -->
                 <data
                     android:host="oauth"
-                    android:scheme="com.cboyxd.gitlab" />
+                    android:scheme="${applicationId}" />
             </intent-filter>
             <!-- gitlab.com links. Not auto-verified: the user turns this on under Open by default. -->
             <intent-filter>

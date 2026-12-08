@@ -87,6 +87,13 @@ jobs:
           path: app/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
           retention-days: 3
+      # The uploaded APK is signed with a throwaway debug key: it must not carry the release
+      # applicationId (docs/releases.md).
+      - name: Check the debug APK's applicationId
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          package="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump packagename "$apk")"
+          [ "$package" = com.cboyxd.gitlab.debug ] || { echo "::error::$apk is $package, not com.cboyxd.gitlab.debug"; exit 1; }
       - name: Save installable debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

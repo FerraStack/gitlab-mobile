@@ -130,7 +130,7 @@ class AuthAndNotificationSecurityTest {
     GitLabOAuth.savePending(app, pending)
 
     // Missing state with spoofed error_description must not clear pending or show an error.
-    vm.completeOAuthRedirect(Uri.parse("com.cboyxd.gitlab://oauth?error_description=Spoofed+error"))
+    vm.completeOAuthRedirect(Uri.parse("${GitLabAuth.REDIRECT_URI}?error_description=Spoofed+error"))
     shadowOf(Looper.getMainLooper()).idle()
     Thread.sleep(50)
     shadowOf(Looper.getMainLooper()).idle()
@@ -138,7 +138,7 @@ class AuthAndNotificationSecurityTest {
     assertFalse(vm.uiState.value.loginState.isError)
 
     // Wrong state with spoofed error_description must also be ignored.
-    vm.completeOAuthRedirect(Uri.parse("com.cboyxd.gitlab://oauth?state=evil&error_description=Spoofed+error"))
+    vm.completeOAuthRedirect(Uri.parse("${GitLabAuth.REDIRECT_URI}?state=evil&error_description=Spoofed+error"))
     shadowOf(Looper.getMainLooper()).idle()
     Thread.sleep(50)
     shadowOf(Looper.getMainLooper()).idle()
@@ -146,7 +146,7 @@ class AuthAndNotificationSecurityTest {
     assertFalse(vm.uiState.value.loginState.isError)
 
     // Matching state with error consumes pending and surfaces the error.
-    vm.completeOAuthRedirect(Uri.parse("com.cboyxd.gitlab://oauth?state=${pending.state}&error_description=Access+denied"))
+    vm.completeOAuthRedirect(Uri.parse("${GitLabAuth.REDIRECT_URI}?state=${pending.state}&error_description=Access+denied"))
     waitUntil { vm.uiState.value.loginState.isError }
     assertEquals("Access denied", vm.uiState.value.loginState.message)
     assertNull(GitLabOAuth.peekPending(app))
