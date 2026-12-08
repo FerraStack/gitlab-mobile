@@ -40,6 +40,18 @@ class ReleaseNotesTest(unittest.TestCase):
         self.git("tag", tag)
         return MODULE.release_notes(tag, "example/mobile")
 
+    def test_download_block_opens_the_notes_and_names_the_published_files(self):
+        self.git("tag", "v1.0.0")
+        self.commit("feat: something new")
+        notes = self.notes("v1.2.0-rc.1")
+        self.assertTrue(notes.startswith("## Which file do I download?\n"))
+        workflow = (SCRIPT.parents[1] / "workflows" / "release.yml").read_text(encoding="utf-8")
+        for suffix in ("apk", "aab"):
+            self.assertIn(f"`gitlab-mobile-1.2.0-rc.1.{suffix}`", notes)
+            self.assertIn(f'"dist/gitlab-mobile-${{VERSION}}.{suffix}"', workflow)
+        self.assertNotIn("@VERSION@", notes)
+        self.assertLess(notes.index("**Updating:**"), notes.index("## Features"))
+
     def test_categories_scopes_links_and_internal_changes(self):
         self.git("tag", "v1.0.0")
         feature = self.commit("feat(accounts): switch accounts")

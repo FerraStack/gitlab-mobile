@@ -15,6 +15,8 @@ android {
     targetSdk = 36
     versionCode = 8
     versionName = "1.6.1"
+    // The launcher label; the debug build type replaces it.
+    manifestPlaceholders["appLabel"] = "@string/app_name"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     // The GitHub build may ask Android directly to stop optimizing the app's battery use. A
@@ -48,6 +50,11 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      // A separate app, "GitLab (debug)" (com.cboyxd.gitlab.debug): it installs beside a release
+      // install and never takes its place or blocks its next update. See docs/releases.md.
+      applicationIdSuffix = ".debug"
+      versionNameSuffix = "-debug"
+      manifestPlaceholders["appLabel"] = "GitLab (debug)"
       // Keep local installs updateable; clean checkouts use Android's generated debug key.
       signingConfig = signingConfigs.getByName(
         if (rootProject.file("debug.keystore").isFile) "debugConfig" else "debug"

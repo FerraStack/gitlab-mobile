@@ -18,7 +18,7 @@ fail=0
 run_instrumentation() {
   local log="$1" expected="$2"
   shift 2
-  if ! adb shell am instrument -w "$@" com.cboyxd.gitlab.test/androidx.test.runner.AndroidJUnitRunner | tee "$out/$log.txt" ||
+  if ! adb shell am instrument -w "$@" com.cboyxd.gitlab.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$out/$log.txt" ||
     grep -q 'FAILURES!!!\|INSTRUMENTATION_FAILED\|Process crashed' "$out/$log.txt" ||
     ! grep -Eq "^OK \($expected tests?\)" "$out/$log.txt"; then
     echo "::error::Device checks failed or did not run; see $log.txt in the emulator artifact."
@@ -28,7 +28,7 @@ run_instrumentation() {
 
 run_instrumentation instrumentation 1 -e class com.cboyxd.gitlab.InstantNotificationsDeviceTest
 
-files=/sdcard/Android/data/com.cboyxd.gitlab/files
+files=/sdcard/Android/data/com.cboyxd.gitlab.debug/files
 adb pull "$files/emulator_notification_shade.png" "$out/" || echo "No shade screenshot was saved."
 
 audit=com.cboyxd.gitlab.UiAuditDeviceTest

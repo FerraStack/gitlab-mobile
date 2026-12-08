@@ -24,6 +24,12 @@ The checks are:
 
 Test XML and HTML reports and lint reports are uploaded even when checks fail, with a 14-day retention period. A fresh runner generates its own debug signing key, so APKs from separate CI runs may require uninstalling an older debug install first. Locally, an existing root `debug.keystore` remains supported.
 
+## Debug builds
+
+The debug build is a separate app: applicationId `com.cboyxd.gitlab.debug`, version suffix `-debug`, launcher label "GitLab (debug)". It installs beside a release install and cannot take its place or block its next update; CI checks the uploaded APK's applicationId. The instrumentation package is `com.cboyxd.gitlab.debug.test`.
+
+Its OAuth redirect URI follows the applicationId: `com.cboyxd.gitlab.debug://oauth`. To use OAuth sign-in in a debug build, add that line to the OAuth application's redirect URIs (GitLab accepts several, one per line); the sign-in screen shows the URI of the build you run. Release builds keep `com.cboyxd.gitlab://oauth`. A debug build starts with no accounts, whatever the release install holds.
+
 Screenshot tests run with the unit tests. CI records them (`-Proborazzi.test.record=true`) and saves them as the run's `screenshots-…` artifact. Pixel comparisons remain an explicit local check with `./gradlew :app:verifyRoborazziDebug`; update expected images intentionally with `./gradlew :app:recordRoborazziDebug` and review the image diff before committing.
 
 ## Screenshots on pull requests
@@ -76,6 +82,8 @@ The workflow uses the built-in `GITHUB_TOKEN` to publish releases. No personal a
 - `gitlab-mobile-1.5.0.apk` for direct installation.
 - `gitlab-mobile-1.5.0.aab` for a future Play Console upload.
 - `SHA256SUMS` for the two files.
+
+The release body opens with a **Which file do I download?** block (`DOWNLOAD_BLOCK` in `.github/scripts/generate-release-notes.py`), followed by the notes generated from commits. Keep it at the top when you edit a release body by hand.
 
 Release notes are generated directly from commit messages, including direct pushes to `main`; pull requests are not required. A tag with a hyphen creates a prerelease and is never marked latest. Signed files are also retained in the Actions run for 14 days. GitHub Release assets remain available independently of Actions retention. Nothing is automatically uploaded to Google Play.
 

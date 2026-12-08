@@ -13,6 +13,15 @@ VERSION_TAG = re.compile(
 CONVENTIONAL = re.compile(r"([a-zA-Z]+)(?:\(([^()]+)\))?(!)?:\s+(.+)")
 SECTIONS = ("Breaking changes", "Features", "Fixes", "Performance", "Other changes")
 INTERNAL_TYPES = {"build", "chore", "refactor", "style", "test"}
+# The top of every release text; keep the file names in step with release.yml.
+DOWNLOAD_BLOCK = """## Which file do I download?
+
+- **Phones and tablets (arm64-v8a):** `gitlab-mobile-@VERSION@.apk`. It is the only APK; the same file also covers other CPU types, including x86_64 emulators and Chromebooks.
+- `gitlab-mobile-@VERSION@.aab`: an app store bundle; it cannot be installed on a device.
+- `SHA256SUMS`: checksums of the files above.
+
+**Updating:** install the new APK over the old version; don't uninstall first. If Android says the package conflicts with an existing package, you have a non-release build installed: uninstall it first (in-app data is lost, including saved accounts, so you sign in again).
+"""
 
 
 def git(*args):
@@ -81,11 +90,11 @@ def release_notes(tag, repository):
             text += f" — {footer[1]}"
         groups[section].append(f"- {escape_markdown(text)} ([{sha[:7]}]({url}/commit/{sha}))")
 
-    lines = []
+    lines = [DOWNLOAD_BLOCK.replace("@VERSION@", tag.removeprefix("v"))]
     for section, entries in groups.items():
         if entries:
             lines.extend([f"## {section}", "", *entries, ""])
-    if not lines:
+    if not any(groups.values()):
         lines.extend(["No user-facing changes in this release.", ""])
     changelog = f"{url}/compare/{previous}...{tag}" if previous else f"{url}/commits/{tag}"
     lines.append(f"**Full changelog:** {changelog}")

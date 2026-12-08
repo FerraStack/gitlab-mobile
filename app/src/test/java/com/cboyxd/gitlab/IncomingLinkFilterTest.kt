@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import com.cboyxd.gitlab.data.auth.GitLabAuth
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -29,7 +31,10 @@ class IncomingLinkFilterTest {
     assertTrue(resolves(view("https://gitlab.com/gitlab-org/gitlab/-/merge_requests/1")))
     assertTrue(resolves(view("https://gitlab.com")))
     assertTrue(resolves(view("https://www.gitlab.com/explore")))
-    assertTrue(resolves(view("com.cboyxd.gitlab://oauth?code=abc&state=xyz")))
+    assertTrue(resolves(view("${GitLabAuth.REDIRECT_URI}?code=abc&state=xyz")))
+    // Unit tests run the debug variant: it leaves the release install's redirect alone.
+    assertEquals("com.cboyxd.gitlab.debug://oauth", GitLabAuth.REDIRECT_URI)
+    assertFalse(resolves(view("com.cboyxd.gitlab://oauth?code=abc&state=xyz")))
     assertFalse(resolves(view("https://gitlab.example.com/group/proj/-/issues/1")))
     assertFalse(resolves(view("http://gitlab.com/group/proj")))
     assertFalse(resolves(view("https://gitlab.com.evil.com/group/proj")))
