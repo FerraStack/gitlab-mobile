@@ -1,3 +1,29 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M12,22L2,14L5,3L8,10H16L19,3L22,14Z" />
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from branding/icon/ic_notification.svg by branding/icon/tools/build.sh; edit the SVG, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M6.6296,6.0741 L6.6296,17.9259"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.5185"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M6.6296,15.3333 C6.6296,10.1481 17.3704,13.4815 17.3704,6.8148"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.5185"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M3.2963,5.3333 A3.3333,3.3333 0 1 0 9.963,5.3333 A3.3333,3.3333 0 1 0 3.2963,5.3333 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M3.2963,18.6667 A3.3333,3.3333 0 1 0 9.963,18.6667 A3.3333,3.3333 0 1 0 3.2963,18.6667 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M14.037,6.8148 A3.3333,3.3333 0 1 0 20.7037,6.8148 A3.3333,3.3333 0 1 0 14.037,6.8148 Z"
+        android:fillColor="#FFFFFFFF" />
 </vector>
