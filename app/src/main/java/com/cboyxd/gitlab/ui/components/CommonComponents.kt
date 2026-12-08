@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.Dp
@@ -98,7 +99,10 @@ fun EmberGlowMark(modifier: Modifier = Modifier, size: Dp = 48.dp) {
   ) {
     // An adaptive layer is 108 units wide and a launcher shows the middle 72 of them.
     val layer = this.size * (108f / 72f)
-    translate((this.size.width - layer.width) / 2, (this.size.height - layer.height) / 2) {
+    // Whole pixels: a half-pixel offset (as at 420 dpi) resamples the layers and softens the mark.
+    val left = ((this.size.width - layer.width) / 2).roundToInt().toFloat()
+    val top = ((this.size.height - layer.height) / 2).roundToInt().toFloat()
+    translate(left, top) {
       with(background) { draw(layer) }
       with(foreground) { draw(layer) }
     }
