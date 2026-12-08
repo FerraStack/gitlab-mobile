@@ -10,6 +10,7 @@ branch that merges into a third node) with a light-to-green gradient
 | --- | --- |
 | `icon.svg` | Background and foreground composed (108 x 108). |
 | `ic_launcher_background.svg`, `ic_launcher_foreground.svg`, `ic_launcher_monochrome.svg` | The three adaptive-icon layers. Masters for the VectorDrawables. |
+| `ic_notification.svg` | Status-bar icon, derived from the monochrome layer (see below). |
 | `icon-512.png` | The 72 dp visible window, full-bleed at 512 px (store/listing icon). |
 | `preview.png` | Circle, squircle and rounded-square masks, plus 48 px light/dark/themed checks. |
 
@@ -45,12 +46,23 @@ text colour (8.6:1). Regenerate the webp when `mipmap-xxxhdpi/ic_launcher.webp` 
 `magick mipmap-xxxhdpi/ic_launcher.webp -filter Lanczos -resize 128x128 -define webp:lossless=true drawable-nodpi/widget_header_art.webp`
 (run in `app/src/main/res`).
 
+## Notification icon
+
+`ic_notification.svg` is the status-bar (small) icon, generated into
+`app/src/main/res/drawable/ic_notification.xml`. Unlike the layers above it is derived here:
+it is `ic_launcher_monochrome.svg` scaled uniformly by 20/54 and centred in a 24 x 24 canvas,
+so the glyph is 20 dp tall with 2 dp above and below (3.3 dp left and right), painted solid
+white. Android uses only its alpha and tints it. No shape or proportion differs from the
+mark; at this scale the stem and curve are 3.5 dp wide, so nothing needed thickening. If the
+monochrome layer changes, redo the scaling: `tools/test_verify.py` compares the two
+silhouettes and fails when they differ. `verify.sh` does not cover this drawable.
+
 ```
-branding/icon/tools/build.sh    # SVG layers -> VectorDrawables (python3)
+branding/icon/tools/build.sh    # SVG sources -> VectorDrawables (python3)
 branding/icon/tools/verify.sh   # (no arguments) VectorDrawables -> SVG -> PNG, compared with icon-512.png
 ```
 
-`tools/svg2vd.py` converts the layers (it accepts only what they use: `<path>` and
+`tools/svg2vd.py` converts these sources (it accepts only what they use: `<path>` and
 `<rect>`, solid or gradient fills and strokes, `stop-opacity`) and refuses anything else:
 an unsupported element or attribute (`opacity`, `fill-opacity`, `transform`, `style`, ...)
 is an error rather than being dropped, and so is a stroke width of zero or less.

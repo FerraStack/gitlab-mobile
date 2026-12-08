@@ -523,12 +523,48 @@ class Svg2Vd(Scratch):
         proc = subprocess.run(["sh", os.path.join(TOOLS, "build.sh")], capture_output=True, text=True,
                               env=dict(os.environ, RES=out, PYTHONDONTWRITEBYTECODE="1"))
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        for layer in ("background", "foreground", "monochrome"):
-            with self.subTest(layer=layer):
-                name = f"ic_launcher_{layer}.xml"
+        for name in ("ic_launcher_background.xml", "ic_launcher_foreground.xml",
+                     "ic_launcher_monochrome.xml", "ic_notification.xml"):
+            with self.subTest(name=name):
                 with open(os.path.join(out, "drawable", name), "rb") as new, \
                         open(os.path.join(RES, "drawable", name), "rb") as old:
                     self.assertEqual(new.read(), old.read())
+
+    @unittest.skipUnless(HAVE_RENDERERS, "needs rsvg-convert and ImageMagick")
+    def test_the_notification_icon_is_the_monochrome_mark_scaled(self):
+        # The 24 dp canvas is the 64.8-unit window of the 108 canvas that puts the glyph's
+        # 54-unit height into 20 dp, centred. Only the alpha matters: Android tints the icon.
+        def alpha(svg_path, name):
+            png = os.path.join(self.dir, name + ".png")
+            mask = os.path.join(self.dir, name + "-a.png")
+            for cmd in (("rsvg-convert", "-w", "480", "-h", "480", svg_path, "-o", png),
+                        ("magick", png, "-alpha", "extract", mask)):
+                proc = run(*cmd)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+            return mask
+
+        def rmse(a, b):
+            proc = run("magick", "compare", "-quiet", "-metric", "RMSE", a, b, "null:")
+            self.assertIn(proc.returncode, (0, 1), proc.stderr)
+            return float(re.search(r"\(([0-9.eE+-]+)\)", proc.stderr).group(1))
+
+        cropped = os.path.join(self.dir, "cropped.svg")
+        mark = self.master("monochrome")
+        window = 'width="108" height="108" viewBox="0 0 108 108"'
+        self.assertEqual(mark.count(window), 1)
+        with open(cropped, "w", encoding="utf-8") as fh:
+            fh.write(mark.replace(window, 'width="24" height="24" viewBox="22.1 21.6 64.8 64.8"'))
+        want = alpha(cropped, "mark")
+        icon = os.path.join(self.MASTERS, "ic_notification.svg")
+        self.assertLess(rmse(alpha(icon, "icon"), want), 0.005)
+        # the limit is tight enough to notice a stroke thickened by half a unit of the 24
+        with open(icon, encoding="utf-8") as fh:
+            text = fh.read()
+        thick = os.path.join(self.dir, "thick.svg")
+        self.assertEqual(text.count('stroke-width="3.5185"'), 2)
+        with open(thick, "w", encoding="utf-8") as fh:
+            fh.write(text.replace('stroke-width="3.5185"', 'stroke-width="4.0185"'))
+        self.assertGreater(rmse(alpha(thick, "thick"), want), 0.005)
 
     def test_plain_rect_and_path_convert(self):
         proc, dst = self.convert(self.svg('<rect x="0" y="0" width="108" height="108" fill="#112233"/>'
