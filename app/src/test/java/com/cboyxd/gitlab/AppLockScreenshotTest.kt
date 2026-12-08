@@ -49,7 +49,7 @@ class AppLockScreenshotTest {
       }
     }
     rule.waitForIdle()
-    val mark = rule.onNodeWithContentDescription("GitLab Mobile logo")
+    val mark = rule.onNodeWithContentDescription("GitLab logo")
     mark.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Image))
     assertWhole(mark)
     assertWhole(rule.onNodeWithText("GitLab Mobile is locked").assertTextNotCut())
