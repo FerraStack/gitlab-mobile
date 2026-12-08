@@ -98,6 +98,12 @@ enum class BottomTab(val title: String) {
   INBOX("Inbox")
 }
 
+/**
+ * Stored by Moshi in the offline snapshot ([GitLabNotification.type]). Moshi reads enum constants by their field
+ * names, and its bundled R8 rule keeps those names only on enums annotated with @JsonClass. Without it the minified
+ * release renamed `ISSUE` and every dashboard refresh crashed with "Missing field in NotificationType".
+ */
+@JsonClass(generateAdapter = false)
 enum class NotificationType {
   ISSUE,
   MERGE_REQUEST,

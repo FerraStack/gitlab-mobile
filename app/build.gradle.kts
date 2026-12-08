@@ -13,8 +13,8 @@ android {
     applicationId = "com.cboyxd.gitlab"
     minSdk = 24
     targetSdk = 36
-    versionCode = 7
-    versionName = "1.6.0"
+    versionCode = 8
+    versionName = "1.6.1"
     // The launcher label; the debug build type replaces it.
     manifestPlaceholders["appLabel"] = "@string/app_name"
 

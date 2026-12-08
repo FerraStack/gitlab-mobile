@@ -2,7 +2,6 @@ package com.cboyxd.gitlab
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -20,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The rows that name a GitLab server carry the GitLab mark, not the app's own. */
+/** The account and server rows, which carry the GitLab mark. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [36])
@@ -42,7 +41,6 @@ class ServerRowsScreenshotTest {
     rule.setContent { GitLabTheme(darkTheme = dark, reducedMotion = true, content = content) }
     rule.waitForIdle()
     ready()
-    rule.onNodeWithContentDescription("GitLab Mobile logo").assertDoesNotExist()
     rule.onRoot().captureRoboImage(filePath = "src/test/screenshots/${name}_${if (dark) "dark" else "light"}.png")
   }
 

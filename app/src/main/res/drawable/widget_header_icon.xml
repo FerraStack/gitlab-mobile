@@ -1,4 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Header mark of the home-screen widget: the Ember Glow launcher tile (flattened from the approved icon, see branding/icon/README.md). -->
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-    android:src="@drawable/widget_header_art" />
