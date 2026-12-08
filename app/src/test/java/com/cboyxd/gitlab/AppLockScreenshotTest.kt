@@ -1,17 +1,23 @@
 package com.cboyxd.gitlab
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import com.cboyxd.gitlab.ui.screens.AppLockScreen
 import com.cboyxd.gitlab.ui.theme.GitLabTheme
+import com.cboyxd.gitlab.ui.theme.GlSpace
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertTrue
@@ -39,17 +45,21 @@ class AppLockScreenshotTest {
     rule.setContent {
       val density = LocalDensity.current.density
       CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
-        GitLabTheme(darkTheme = dark, reducedMotion = true) { Lock(error) }
+        GitLabTheme(darkTheme = dark, reducedMotion = true) { AppLockScreen(errorMessage = error, onUnlock = {}) }
       }
     }
     rule.waitForIdle()
-    assertWhole(rule.onNodeWithText("GitLab Mobile is locked"))
-    assertWhole(rule.onNodeWithText(error ?: "Verify your identity to continue."))
-    assertWhole(rule.onNodeWithTag("app_lock_unlock_button"))
+    val mark = rule.onNodeWithContentDescription("GitLab Mobile logo")
+    mark.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Image))
+    assertWhole(mark)
+    assertWhole(rule.onNodeWithText("GitLab Mobile is locked").assertTextNotCut())
+    assertWhole(rule.onNodeWithText(error ?: "Verify your identity to continue.").assertTextNotCut())
+    // A column that runs out of height squeezes its last child instead of pushing it off screen.
+    val unlock = rule.onNodeWithTag("app_lock_unlock_button")
+    unlock.assertHeightIsAtLeast(GlSpace.touch)
+    assertWhole(unlock)
+    assertWhole(rule.onNodeWithText("Unlock", useUnmergedTree = true).assertTextNotCut())
   }
-
-  @Composable
-  private fun Lock(error: String?) = AppLockScreen(errorMessage = error, onUnlock = {})
 
   /** `assertIsDisplayed` accepts a partly visible node, so compare the unclipped bounds with the window. */
   private fun assertWhole(node: SemanticsNodeInteraction) {

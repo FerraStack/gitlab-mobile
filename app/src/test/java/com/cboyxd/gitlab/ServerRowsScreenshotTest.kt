@@ -2,6 +2,7 @@ package com.cboyxd.gitlab
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -41,6 +42,7 @@ class ServerRowsScreenshotTest {
     rule.setContent { GitLabTheme(darkTheme = dark, reducedMotion = true, content = content) }
     rule.waitForIdle()
     ready()
+    rule.onNodeWithContentDescription("GitLab Mobile logo").assertDoesNotExist()
     rule.onRoot().captureRoboImage(filePath = "src/test/screenshots/${name}_${if (dark) "dark" else "light"}.png")
   }
 
