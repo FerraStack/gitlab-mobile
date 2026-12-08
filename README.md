@@ -1,16 +1,70 @@
+<div align="center">
+
+<img src="docs/icon-512.png" width="128" alt="GitLab Mobile logo">
+
 # GitLab Mobile
 
+**Code, merge requests and pipelines from GitLab.com or your own GitLab server, in a native Android app.**
+
+[![Latest release](https://img.shields.io/github/v/release/FerraStack/gitlab-mobile)](https://github.com/FerraStack/gitlab-mobile/releases/latest)
+[![License](https://img.shields.io/github/license/FerraStack/gitlab-mobile)](LICENSE)
 [![CI](https://github.com/FerraStack/gitlab-mobile/actions/workflows/ci.yml/badge.svg)](https://github.com/FerraStack/gitlab-mobile/actions/workflows/ci.yml)
-[Download the latest release](https://github.com/FerraStack/gitlab-mobile/releases/latest)
 
-A native Android client for GitLab.com and self-hosted GitLab servers, built with Jetpack Compose. It is laid out like GitHub Mobile and colored like GitLab: read code with syntax highlighting, review merge requests and diffs, follow pipelines down to the job log, and write Markdown with a real editor. Without an account it opens as a guest on GitLab.com's public projects.
+<a href="https://github.com/FerraStack/gitlab-mobile/releases/latest"><img src="https://img.shields.io/badge/Download-latest%20APK-FC6D26?style=for-the-badge&logo=android&logoColor=white" height="48" alt="Download the latest APK"></a>
 
-<p>
-  <img src="docs/screenshots/dark/home.webp" width="200" alt="Home with popular projects and the guest banner">
-  <img src="docs/screenshots/dark/project.webp" width="200" alt="Project page with stats, colored sections and the latest release">
-  <img src="docs/screenshots/dark/code.webp" width="200" alt="Code browser with file-type icons">
-  <img src="docs/screenshots/dark/merge-request.webp" width="200" alt="Merge request with branches, changes and status">
-</p>
+Android 7.0 or newer · free and open source (Apache-2.0)
+
+<img src="docs/screenshots/light/home.webp" width="200" alt="Home with popular projects and the guest banner, light theme">
+<img src="docs/screenshots/dark/project.webp" width="200" alt="Project page, dark theme">
+<img src="docs/screenshots/light/merge-request.webp" width="200" alt="Merge request overview, light theme">
+<img src="docs/screenshots/dark/pipeline.webp" width="200" alt="Pipeline with jobs by stage, dark theme">
+
+<sub>Screenshots from the app's screenshot tests, with sample data.</sub>
+
+</div>
+
+## Download
+
+### ⬇️ [Get the latest release](https://github.com/FerraStack/gitlab-mobile/releases/latest)
+
+**On a phone, download `gitlab-mobile-<version>.apk`.** It is the only APK in a release: this one file
+covers arm64-v8a phones, as well as 32-bit ARM and x86 devices such as emulators and Chromebooks. It
+needs **Android 7.0 or newer**.
+
+| Other release files | What they are |
+|---|---|
+| `gitlab-mobile-<version>.aab` | App-store bundle; **not installable** on a device |
+| `SHA256SUMS` | Checksums, see [Verify your download](#verify-your-download) |
+
+### Install
+
+1. On your phone, open the [latest release](https://github.com/FerraStack/gitlab-mobile/releases/latest) and download `gitlab-mobile-<version>.apk`.
+2. Open the downloaded file. If Android asks, allow your browser or file manager to
+   **install unknown apps**, then go back.
+3. Tap **Install**, then **Open**.
+
+The app opens as a guest on GitLab.com; see [Signing in](#signing-in) to use your account or server.
+
+### Update
+
+To update, install the new APK over the old one; don't uninstall first. If Android says the package
+conflicts with an existing one, you have a non-release (development) build installed — uninstall it
+first; in-app data is lost, including saved accounts, so you sign in again.
+
+### Verify your download
+
+The latest release carries a `SHA256SUMS` file next to the APK. With both in one folder:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+To check who signed it, run `apksigner verify --print-certs` on the APK (from the Android SDK
+build tools). The certificate SHA-256 digest of the current release is:
+
+```
+dac226a9a8cae13a9761c26ce0e692a063e8514f33df46ec15c2a098b3587b38
+```
 
 ## Features
 
@@ -68,7 +122,11 @@ A native Android client for GitLab.com and self-hosted GitLab servers, built wit
 | <img src="docs/screenshots/light/pipeline.webp" width="260" alt="Pipeline detail, light"> | <img src="docs/screenshots/dark/pipeline.webp" width="260" alt="Pipeline detail, dark"> |
 | <img src="docs/screenshots/light/release.webp" width="260" alt="Release notes, light"> | <img src="docs/screenshots/dark/release.webp" width="260" alt="Release notes, dark"> |
 
-All screenshots show public projects on GitLab.com (mostly Inkscape), browsed as a guest.
+All screenshots, here and at the top, are recorded by the app's screenshot tests (`ReadmeScreenshotTest`) with invented sample data. The [Update README screenshots](.github/workflows/readme-screenshots.yml) workflow records them again.
+
+## About
+
+A native Android client for GitLab.com and self-hosted GitLab servers, built with Jetpack Compose. It is laid out like GitHub Mobile and colored like GitLab: read code with syntax highlighting, review merge requests and diffs, follow pipelines down to the job log, and write Markdown with a real editor. Without an account it opens as a guest on GitLab.com's public projects.
 
 ## Signing in
 
