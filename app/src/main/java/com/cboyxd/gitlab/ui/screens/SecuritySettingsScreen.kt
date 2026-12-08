@@ -25,13 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cboyxd.gitlab.data.storage.AppLockTimeout
 import com.cboyxd.gitlab.data.storage.AppPreferencesStore
 import com.cboyxd.gitlab.data.storage.SecurityPreferences
-import com.cboyxd.gitlab.ui.components.EmberGlowMark
+import com.cboyxd.gitlab.ui.components.GitLabTanukiIcon
 import com.cboyxd.gitlab.ui.components.GlButton
 import com.cboyxd.gitlab.ui.components.GlDivider
 import com.cboyxd.gitlab.ui.components.GlFilterRow
@@ -178,7 +181,13 @@ fun AppLockScreen(
     verticalArrangement = Arrangement.Center,
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    EmberGlowMark(size = 48.dp)
+    GitLabTanukiIcon(
+      modifier = Modifier.semantics {
+        contentDescription = "GitLab logo"
+        role = Role.Image
+      },
+      size = 48.dp,
+    )
     Spacer(Modifier.height(20.dp))
     Text("GitLab Mobile is locked", style = Gl.type.title, color = Gl.colors.textPrimary, textAlign = TextAlign.Center)
     Spacer(Modifier.height(6.dp))
