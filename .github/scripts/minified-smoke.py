@@ -361,6 +361,13 @@ class Smoke:
                 raise SmokeFailure(f"{PACKAGE} crashed while waiting for {what}: {redact(own[0])}") from timeout
             raise
 
+    def maybe_wait(self, what: str, probe, timeout_s: float) -> ET.Element | None:
+        """Like wait, but returns None at the deadline: for a step with a fallback."""
+        try:
+            return self.wait(what, probe, timeout_s)
+        except SmokeFailure:
+            return None
+
     def tap(self, node: ET.Element) -> None:
         x, y = center(node)
         self.shell("input", "tap", str(x), str(y))
@@ -418,16 +425,20 @@ class Smoke:
 
     def sign_in(self) -> None:
         self.launch()
-        action = self.wait(
-            "the first-run Sign in action",
-            # The banner's label is a Text; the clickable flag sits on its parent button, so no clickable filter.
-            lambda r: find_any(r, dict(res="add_instance_button"), dict(text="Sign in")),
-            timeout_s=120,
-        )
-        self.tap(action)
+
+        # The banner's label is a Text; the clickable flag sits on its parent button, so no clickable filter.
+        def banner(r: ET.Element) -> ET.Element | None:
+            return find_any(r, dict(res="add_instance_button"), dict(text="Sign in"))
+
+        self.tap(self.wait("the first-run Sign in action", banner, timeout_s=120))
         time.sleep(1)  # the sheet slides up; taps on its fields need it settled
-        url_field = self.wait("the server address field",
-                              lambda r: field(r, "instance_url_input", 0), timeout_s=30)
+        url_field = self.maybe_wait("the server address field", lambda r: field(r, "instance_url_input", 0), 15)
+        if url_field is None:
+            # A tap that lands before the banner is live does nothing: tap it once more, then wait for the sheet.
+            self.tap(self.wait("the first-run Sign in action, again", banner, timeout_s=30))
+            time.sleep(1)
+            url_field = self.wait("the server address field",
+                                  lambda r: field(r, "instance_url_input", 0), timeout_s=30)
         self.tap(url_field)
         self.shell("input", "keyevent", "123")  # move to the end of the pre-filled address
         self.shell("i=0; while [ $i -lt 40 ]; do input keyevent 67; i=$((i+1)); done", timeout=120)
