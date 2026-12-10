@@ -1,3 +1,4 @@
+import argparse
 import importlib.util
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ import unittest
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "minified-smoke.py"
@@ -153,11 +155,6 @@ class ElementMatchingTest(unittest.TestCase):
         with self.assertRaises(MODULE.SmokeFailure):
             MODULE.center(node())
 
-    def test_screen_size_reads_the_first_size_wm_prints_and_fails_without_one(self):
-        self.assertEqual((1080, 2400), MODULE.screen_size("Physical size: 1080x2400\n"))
-        with self.assertRaises(MODULE.SmokeFailure):
-            MODULE.screen_size("")
-
     def test_lowest_picks_the_sheet_button_over_a_same_named_text_behind_it(self):
         # The button's label is a Text with clickable false (its parent is the clickable one).
         behind = node(text="Sign in", clickable="false", bounds="[100,800][980,900]")
@@ -263,6 +260,157 @@ class OneApkTest(unittest.TestCase):
             (Path(directory) / "b.apk").write_bytes(b"")
             with self.assertRaises(MODULE.SmokeFailure):
                 MODULE.one_apk(directory)
+
+
+class FixtureVaryTest(unittest.TestCase):
+    def test_every_answer_says_vary_star_so_the_http_cache_stores_nothing(self):
+        with MODULE.Fixture() as fixture:
+            with urllib.request.urlopen(f"http://127.0.0.1:{fixture.port}/api/v4/todos") as reply:
+                self.assertEqual("*", reply.headers.get("Vary"))
+
+
+class SnapshotBannerTest(unittest.TestCase):
+    def test_the_offline_banner_without_the_snapshot_text_proves_no_snapshot(self):
+        # The old probe matched the banner's test tag alone, so this dump passed although no snapshot was read.
+        banner = node(resource_id="com.cboyxd.gitlab.smoke:id/offline_banner")
+        plain = node(text="You're offline")
+        self.assertIsNone(MODULE.snapshot_banner(hierarchy(banner, plain)))
+        cached = node(text="You're offline \u00b7 Showing cached data")
+        self.assertIs(cached, MODULE.snapshot_banner(hierarchy(banner, cached)))
+
+
+class DashboardRefreshTest(unittest.TestCase):
+    def test_a_todo_poll_alone_is_not_a_dashboard_refresh(self):
+        before = {route: 1 for route in MODULE.DASHBOARD_ROUTES}
+        polled = dict(before)
+        polled[MODULE.TODO_PATH] = 2
+        self.assertFalse(MODULE.dashboard_refreshed(before, polled))
+
+    def test_every_dashboard_route_asked_again_is_a_refresh_but_one_missing_is_not(self):
+        before = {route: 1 for route in MODULE.DASHBOARD_ROUTES}
+        after = {route: 2 for route in MODULE.DASHBOARD_ROUTES}
+        self.assertTrue(MODULE.dashboard_refreshed(before, after))
+        after["/api/v4/groups"] = 1
+        self.assertFalse(MODULE.dashboard_refreshed(before, after))
+
+
+class HomeRefreshStepTest(unittest.TestCase):
+    def smoke(self, fixture, out, on_tap):
+        smoke = MODULE.Smoke(out, fixture)
+        smoke.shell = lambda *args, **kwargs: on_tap(smoke) if args[:1] == ("input",) else ""
+        smoke.frame = lambda name: None
+        smoke.dump = lambda: hierarchy(node(content_desc="Refresh", bounds="[0,0][10,10]"))
+        return smoke
+
+    def test_a_refresh_that_only_polls_todos_fails_the_step(self):
+        with tempfile.TemporaryDirectory() as directory, MODULE.Fixture() as fixture:
+            def no_op_tap(smoke):
+                fixture.record(MODULE.TODO_PATH, 200)  # the 60 s poll, not the tap
+            smoke = self.smoke(fixture, Path(directory), no_op_tap)
+            with self.assertRaises(MODULE.SmokeFailure) as failure:
+                smoke.home_refresh(window_s=0, settle_s=0)
+            self.assertIn("dashboard route", str(failure.exception))
+
+    def test_a_refresh_that_asks_every_dashboard_route_passes(self):
+        with tempfile.TemporaryDirectory() as directory, MODULE.Fixture() as fixture:
+            def refreshing_tap(smoke):
+                for route in MODULE.DASHBOARD_ROUTES:
+                    fixture.record(route, 200)
+            smoke = self.smoke(fixture, Path(directory), refreshing_tap)
+            smoke.home_refresh(window_s=0, settle_s=0)
+            self.assertTrue(all(fixture.count(route) == 1 for route in MODULE.DASHBOARD_ROUTES))
+
+
+class TabSelectionTest(unittest.TestCase):
+    def test_a_tab_that_stays_unselected_fails_the_visit(self):
+        with tempfile.TemporaryDirectory() as directory, MODULE.Fixture() as fixture:
+            smoke = MODULE.Smoke(Path(directory), fixture)
+            smoke.shell = lambda *args, **kwargs: ""
+            smoke.dump = lambda: hierarchy(
+                node(resource_id="com.cboyxd.gitlab.smoke:id/nav_item_projects", clickable="true",
+                     bounds="[0,0][10,10]", selected="false"),
+                node(resource_id="com.cboyxd.gitlab.smoke:id/nav_item_inbox", selected="true"),
+            )
+            with self.assertRaises(MODULE.SmokeFailure):
+                smoke.tab("nav_item_projects", "Projects", selected_within_s=0)
+
+    def test_the_selected_tab_is_the_one_the_visit_checks(self):
+        projects = node(resource_id="com.cboyxd.gitlab.smoke:id/nav_item_projects", selected="true")
+        inbox = node(resource_id="com.cboyxd.gitlab.smoke:id/nav_item_inbox", selected="false")
+        self.assertIsNotNone(MODULE.find(hierarchy(projects, inbox), res="nav_item_projects", selected=True))
+        self.assertIsNone(MODULE.find(hierarchy(projects, inbox), res="nav_item_inbox", selected=True))
+
+
+class ProcessAndLogTest(unittest.TestCase):
+    def test_only_a_start_line_for_our_process_proves_the_app_ran(self):
+        self.assertFalse(MODULE.app_started(""))
+        self.assertFalse(MODULE.app_started("I ActivityManager: Start proc 2627:com.other.app/u0a1 for x"))
+        self.assertTrue(MODULE.app_started(
+            "05-01 I ActivityManager: Start proc 2627:com.cboyxd.gitlab.smoke/u0a1 for activity"))
+
+    def test_a_pinned_pid_must_stay_the_same_while_the_app_should_run(self):
+        self.assertEqual("stopped", MODULE.process_problem("2627", ""))
+        self.assertIsNone(MODULE.process_problem("2627", "2627"))
+        self.assertIn("restarted", MODULE.process_problem("2627", "5286"))
+
+    def test_an_anr_of_our_process_is_a_crash_with_or_without_a_component(self):
+        self.assertEqual(1, len(MODULE.crash_lines("E ActivityManager: ANR in com.cboyxd.gitlab.smoke")))
+        self.assertEqual(1, len(MODULE.crash_lines(
+            "E ActivityManager: ANR in com.cboyxd.gitlab.smoke (com.cboyxd.gitlab.smoke/.MainActivity)")))
+        self.assertEqual([], MODULE.crash_lines("E ActivityManager: ANR in com.other.app"))
+
+
+class RunVerdictTest(unittest.TestCase):
+    """run_smoke with the device stubbed: the verdict depends on a readable log that shows the app starting."""
+
+    def run_with(self, logcat_text: str | None):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "apk").mkdir()
+            (root / "apk" / "app-smoke.apk").write_bytes(b"x")
+
+            def shell(smoke, *args, **kwargs):
+                if args[:1] == ("logcat",):
+                    if logcat_text is None:
+                        raise subprocess.CalledProcessError(1, ["adb", "shell", "logcat"])
+                    return logcat_text
+                return ""
+
+            def traversal(smoke):
+                smoke.fixture.record(MODULE.TODO_PATH, 200)
+
+            patches = [
+                mock.patch.object(MODULE.Smoke, "shell", shell),
+                mock.patch.object(MODULE.Smoke, "prepare", lambda smoke, apk: None),
+                mock.patch.object(MODULE.Smoke, "run_traversal", traversal),
+                mock.patch.object(MODULE.Smoke, "frame", lambda smoke, name: None),
+                mock.patch.object(MODULE.Smoke, "dump", lambda smoke: ET.Element("hierarchy")),
+                mock.patch.object(MODULE.ssl.SSLContext, "load_cert_chain", lambda self, *a, **k: None),
+            ]
+            for patch in patches:
+                patch.start()
+            try:
+                code = MODULE.run_smoke(argparse.Namespace(apk_dir=str(root / "apk"), out=str(root / "out"),
+                                                           certs_dir=str(root)))
+            finally:
+                for patch in patches:
+                    patch.stop()
+            return code, json.loads((root / "out" / "summary.json").read_text())
+
+    def test_a_log_that_shows_the_app_starting_and_no_crash_passes(self):
+        code, summary = self.run_with("I ActivityManager: Start proc 2627:com.cboyxd.gitlab.smoke/u0a1 for activity")
+        self.assertEqual(0, code)
+        self.assertEqual("pass", summary["result"])
+
+    def test_an_unreadable_logcat_fails_the_run(self):
+        code, summary = self.run_with(None)
+        self.assertEqual(1, code)
+        self.assertEqual("fail", summary["result"])
+
+    def test_an_empty_logcat_fails_the_run_because_no_start_line_is_shown(self):
+        code, summary = self.run_with("")
+        self.assertEqual(1, code)
+        self.assertIn("does not show", summary["failure"])
 
 
 if __name__ == "__main__":

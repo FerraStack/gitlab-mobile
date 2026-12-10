@@ -4,9 +4,11 @@
 verify-apk: checks the smoke APK before anything is installed: applicationId, not debuggable,
   signed with the disposable debug key, and minified by R8 (its mapping renames names).
 run: installs that APK on the emulator, serves a deterministic GitLab fixture over local HTTPS,
-  and drives the real UI: sign-in, a dashboard refresh, Inbox, Projects, Home with pull-to-refresh,
-  and an offline restart that must load the cached snapshot. It fails on a process crash in logcat,
-  a timed-out wait, or a refresh that never reaches the fixture. No real account or service is used.
+  and drives the real UI: sign-in, a dashboard refresh, Inbox, Projects and Home visits (each checked
+  by its selected tab), the Home Refresh action, and an offline restart that must show the snapshot
+  banner. It fails on a process crash in logcat, a timed-out wait, a process that stopped or restarted
+  (the PID is pinned per launch), a refresh that never reaches the dashboard routes, or a logcat that
+  cannot be read or does not show the app starting. No real account or service is used.
 
 Standard library only. Every wait is bounded. Saved logs and UI dumps are redacted.
 """
@@ -70,7 +72,13 @@ EMPTY_LISTS = (
 
 _BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
 _TOKEN_TEXT = re.compile(r"glpat-[A-Za-z0-9_\-]+")
-_CRASH = re.compile(r"FATAL EXCEPTION|ANR in |Fatal signal \d+|Process: com\.cboyxd\.gitlab\.smoke")
+_CRASH = re.compile(
+    r"FATAL EXCEPTION|ANR in com\.cboyxd\.gitlab\.smoke|Fatal signal \d+|Process: com\.cboyxd\.gitlab\.smoke")
+_START = re.compile(r"Start proc (\d+):com\.cboyxd\.gitlab\.smoke/")  # ActivityManager, one per launch
+DASHBOARD_ROUTES = (  # asked again only by a dashboard refresh; the 60 s notification poll asks for /todos alone
+    "/api/v4/projects", "/api/v4/issues", "/api/v4/merge_requests", "/api/v4/events", "/api/v4/groups",
+)
+SNAPSHOT_BANNER = "Showing cached data"  # shown only when the snapshot store returned a saved time
 _DEBUGGABLE = re.compile(r"android:debuggable\([^)]*\)=\(type 0x12\)0xffffffff")
 
 
@@ -100,6 +108,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
+        # Vary: * makes OkHttp store nothing, so the HTTP disk cache never answers offline: the snapshot must.
+        self.send_header("Vary", "*")
         self.end_headers()
         self.wfile.write(data)
 
@@ -158,21 +168,49 @@ def parse_hierarchy(raw: str) -> ET.Element | None:
 
 
 def find(root: ET.Element, *, res: str | None = None, text: str | None = None, contains: str | None = None,
-         clickable: bool = False) -> ET.Element | None:
-    """The first node matching a resource id (a Compose test tag), an exact text, or a text part."""
+         desc: str | None = None, selected: bool | None = None, clickable: bool = False) -> ET.Element | None:
+    """The first node that passes every test given: a resource id (a Compose test tag), an exact text,
+    a text part, an exact content description, a selected state. A test that is not given is not checked."""
     for node in root.iter("node"):
         if clickable and node.get("clickable") != "true":
             continue
         if res is not None:
             rid = node.get("resource-id", "")
-            if rid == res or rid.endswith((":id/" + res, "/" + res)):
-                return node
-        elif text is not None:
-            if node.get("text") == text:
-                return node
-        elif contains is not None:
-            if contains in node.get("text", ""):
-                return node
+            if not (rid == res or rid.endswith((":id/" + res, "/" + res))):
+                continue
+        if text is not None and node.get("text") != text:
+            continue
+        if contains is not None and contains not in node.get("text", ""):
+            continue
+        if desc is not None and node.get("content-desc") != desc:
+            continue
+        if selected is not None and (node.get("selected") == "true") != selected:
+            continue
+        return node
+    return None
+
+
+def snapshot_banner(root: ET.Element) -> ET.Element | None:
+    """The offline banner's text that names the snapshot. "You're offline" alone means no snapshot was read."""
+    return find(root, contains=SNAPSHOT_BANNER)
+
+
+def dashboard_refreshed(before: dict[str, int], now: dict[str, int]) -> bool:
+    """True once every dashboard-only route has been asked again since `before`."""
+    return all(now.get(route, 0) > before.get(route, 0) for route in DASHBOARD_ROUTES)
+
+
+def app_started(log: str) -> bool:
+    """True when logcat shows the app's process starting. Empty or unreadable logs prove nothing."""
+    return _START.search(log) is not None
+
+
+def process_problem(expected_pid: str, current_pid: str) -> str | None:
+    """Why the app is not the process that was launched, or None. A restart is a failure unless launch() ran."""
+    if not current_pid:
+        return "stopped"
+    if current_pid != expected_pid:
+        return f"restarted (pid {expected_pid} became {current_pid})"
     return None
 
 
@@ -210,14 +248,6 @@ def field(root: ET.Element, res: str, position: int) -> ET.Element | None:
         return fields[position]
     except IndexError:
         return None
-
-
-def screen_size(wm_output: str) -> tuple[int, int]:
-    """Width and height from `wm size` ("Physical size: 1080x2400"), the first size it prints."""
-    match = re.search(r"(\d+)x(\d+)", wm_output)
-    if match is None:
-        raise SmokeFailure(f"wm size printed no size: {wm_output.strip()!r}")
-    return int(match.group(1)), int(match.group(2))
 
 
 def center(node: ET.Element) -> tuple[int, int]:
@@ -317,6 +347,7 @@ class Smoke:
         self.url = f"https://{FIXTURE_HOST}:{fixture.port}"
         self.frames = 0
         self.expect_running = False
+        self.app_pid = ""  # pinned by launch(): any other PID while the app should run is a failure
         self.steps: list[dict] = []
         (out / "frames").mkdir(parents=True, exist_ok=True)
 
@@ -329,15 +360,23 @@ class Smoke:
         return self.adb("shell", *args, timeout=timeout, check=check)
 
     def logcat(self) -> str:
-        return self.shell("logcat", "-d", "-v", "time", timeout=120, check=False)
+        # check=True: an unreadable log raises. Read as "no crash" it would pass a run that proved nothing.
+        return self.shell("logcat", "-d", "-v", "time", timeout=120)
 
     def pid(self) -> str:
         return self.shell("pidof", "-s", PACKAGE, timeout=30, check=False).strip()
 
     def assert_running(self, what: str) -> None:
-        if self.expect_running and not self.pid():
+        if not self.expect_running:
+            return
+        problem = process_problem(self.app_pid, self.pid())
+        if problem is None:
+            return
+        try:
             crashes = "; ".join(crash_lines(self.logcat())[:5]) or "no crash line in logcat"
-            raise SmokeFailure(f"{PACKAGE} stopped while waiting for {what}: {redact(crashes)}")
+        except (subprocess.SubprocessError, OSError) as log_error:
+            crashes = f"logcat could not be read: {log_error}"
+        raise SmokeFailure(f"{PACKAGE} {problem} while waiting for {what}: {redact(crashes)}")
 
     def dump(self) -> ET.Element:
         # Written to a device file and read back: the dump to /dev/tty gave no XML on the hosted emulator. The
@@ -356,7 +395,10 @@ class Smoke:
             return poll(what, probe, timeout_s, fetch=self.dump, check=lambda: self.assert_running(what))
         except SmokeFailure as timeout:
             # A crash between two checks still names itself: the app's own "Process:" line in logcat.
-            own = [line for line in crash_lines(self.logcat()) if PACKAGE in line]
+            try:
+                own = [line for line in crash_lines(self.logcat()) if PACKAGE in line]
+            except (subprocess.SubprocessError, OSError):
+                own = []
             if own:
                 raise SmokeFailure(f"{PACKAGE} crashed while waiting for {what}: {redact(own[0])}") from timeout
             raise
@@ -395,8 +437,8 @@ class Smoke:
 
     def launch(self) -> None:
         self.shell("monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
-        # The launch returns before the process exists; arm the crash check only once it does.
-        poll(f"{PACKAGE} to start", lambda _: True if self.pid() else None, 60, fetch=lambda: None)
+        # The launch returns before the process exists; arm the crash check and pin the PID once it does.
+        self.app_pid = poll(f"{PACKAGE} to start", lambda _: self.pid() or None, 60, fetch=lambda: None)
         self.expect_running = True
 
     def stop_app(self) -> None:
@@ -419,9 +461,9 @@ class Smoke:
         self.step("launch and sign in to the fixture", self.sign_in)
         self.step("first dashboard refresh reaches the fixture", self.first_refresh)
         self.step("Inbox shows the fixture to-do", self.inbox)
-        self.step("Home, Inbox and Projects, twice", self.traverse)
-        self.step("Home pull-to-refresh finishes without a crash", self.pull_refresh)
-        self.step("offline restart loads the snapshot", self.offline_restart)
+        self.step("Home, Inbox and Projects visits, twice", self.traverse)
+        self.step("Home Refresh action asks every dashboard route again", self.home_refresh)
+        self.step("offline restart shows the snapshot banner and the cached to-do", self.offline_restart)
 
     def sign_in(self) -> None:
         self.launch()
@@ -467,10 +509,16 @@ class Smoke:
              else None, 120, fetch=lambda: None, check=lambda: self.assert_running("the first refresh"))
         self.frame("home-after-sign-in")
 
-    def tab(self, res: str, text: str) -> None:
+    def tab(self, res: str, text: str, selected_within_s: float = 30) -> None:
+        """Taps a bottom-bar tab, then waits until the bar marks it selected: a tap that changes nothing fails."""
         node = self.wait(f"the {text} tab", lambda r: find_any(
             r, dict(res=res), dict(text=text)), 60)
         self.tap(node)
+        self.wait(f"the {text} tab to be selected",
+                  lambda r: True if find(r, res=res, selected=True) is not None else None, selected_within_s)
+
+    def route_counts(self) -> dict[str, int]:
+        return {route: self.fixture.count(route) for route in DASHBOARD_ROUTES}
 
     def inbox(self) -> None:
         self.tab("nav_item_inbox", "Inbox")
@@ -480,8 +528,6 @@ class Smoke:
     def traverse(self) -> None:
         for _round in range(2):
             self.tab("nav_item_home", "Home")
-            self.wait("the Home navigation bar", lambda r: find_any(
-                r, dict(res="main_bottom_nav"), dict(text="Home")), 60)
             self.tab("nav_item_projects", "Projects")
             time.sleep(3)
             self.assert_running("the Projects screen")
@@ -491,14 +537,15 @@ class Smoke:
             self.assert_running("the Inbox screen")
         self.tab("nav_item_home", "Home")
 
-    def pull_refresh(self) -> None:
-        before = self.fixture.count(TODO_PATH)
-        width, height = screen_size(self.shell("wm", "size"))
-        x = width // 2
-        self.shell("input", "swipe", str(x), str(int(height * 0.35)), str(x), str(int(height * 0.8)), "400")
-        poll("the pull-to-refresh to reach the fixture", lambda _: True if self.fixture.count(TODO_PATH) > before
-             else None, 90, fetch=lambda: None, check=lambda: self.assert_running("the pull-to-refresh"))
-        time.sleep(10)  # the offline snapshot is written after the last feed; a crash lands here
+    def home_refresh(self, window_s: float = 45, settle_s: float = 10) -> None:
+        # The Refresh action runs the dashboard refresh. The notification poll asks only for /todos every 60 s,
+        # so a dashboard route moving within 45 s can only come from this tap.
+        before = self.route_counts()
+        self.tap(self.wait("the Refresh action on Home", lambda r: find(r, desc="Refresh"), 60))
+        poll("the Home Refresh to ask every dashboard route again",
+             lambda _: True if dashboard_refreshed(before, self.route_counts()) else None, window_s,
+             fetch=lambda: None, check=lambda: self.assert_running("the Home refresh"))
+        time.sleep(settle_s)  # the offline snapshot is written after the last feed; a crash lands here
         self.assert_running("the snapshot write after the refresh")
         self.frame("home-after-refresh")
 
@@ -506,8 +553,9 @@ class Smoke:
         self.set_network(False)
         self.stop_app()
         self.launch()
-        self.wait("the offline banner", lambda r: find_any(
-            r, dict(res="offline_banner"), dict(contains="Showing cached data")), timeout_s=120)
+        # "Showing cached data" needs a snapshot the store returned. The fixture's Vary: * keeps OkHttp from storing
+        # responses, so the to-do below cannot come from the HTTP cache either.
+        self.wait("the offline banner that shows the snapshot", snapshot_banner, timeout_s=120)
         self.tab("nav_item_inbox", "Inbox")
         self.wait("the to-do from the cached snapshot", lambda r: find(r, contains=TODO_TITLE), 90)
         self.frame("offline-restart-inbox")
@@ -550,12 +598,17 @@ def run_smoke(args: argparse.Namespace) -> int:
                 frames=smoke.frames,
                 fixture_todo_requests=fixture.count(TODO_PATH),
                 fixture_calls=[{"path": path, "status": status} for path, status in fixture.calls],
+                app_started=app_started(log),
                 crash_lines=[redact(line) for line in crash_lines(log)[:20]],
             )
+            # The verdict is settled before summary.json is written, so the file and the exit code agree.
+            if summary["result"] == "pass" and not summary["app_started"]:
+                summary["result"] = "fail"
+                summary["failure"] = f"logcat does not show {PACKAGE} starting, so the run cannot prove the app ran"
+            if summary["result"] == "pass" and summary["fixture_todo_requests"] == 0:
+                summary["result"] = "fail"
+                summary["failure"] = "the run never reached the fixture"
             (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    if summary["result"] == "pass" and summary["fixture_todo_requests"] == 0:
-        summary["result"] = "fail"
-        summary["failure"] = "the run never reached the fixture"
     print(json.dumps({k: summary[k] for k in ("result", "fixture_todo_requests") if k in summary}))
     return 0 if summary["result"] == "pass" else 1
 
