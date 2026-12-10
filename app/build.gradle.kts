@@ -60,6 +60,16 @@ android {
         if (rootProject.file("debug.keystore").isFile) "debugConfig" else "debug"
       )
     }
+    // CI only (.github/workflows/ci.yml, job minified-smoke): the release build's R8 and resource
+    // shrinking and rules, with a throwaway debug signature and its own application ID, so the
+    // hosted emulator can run the minified app. Release signing and packaging are unchanged.
+    create("smoke") {
+      initWith(getByName("release"))
+      applicationIdSuffix = ".smoke"
+      versionNameSuffix = "-smoke"
+      manifestPlaceholders["appLabel"] = "GitLab (smoke)"
+      signingConfig = signingConfigs.getByName("debug")
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

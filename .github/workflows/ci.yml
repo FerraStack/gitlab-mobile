@@ -82,6 +82,56 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  minified-smoke:
+    # The release build's R8 and resource shrinking with a throwaway debug signature and its own
+    # application ID (build type "smoke", docs/releases.md). Runs beside the debug emulator job.
+    name: Minified smoke (release R8 build, emulator)
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-android
+      - name: Make the local fixture's throwaway CA and server certificate
+        run: .github/scripts/minified-smoke-certs.sh "$RUNNER_TEMP/smoke-fixture" "$GITHUB_WORKSPACE"
+      - name: Build the minified smoke APK
+        run: ./gradlew :app:assembleSmoke --console=plain --stacktrace
+      - name: Check the smoke APK's identity and minified configuration before install
+        run: >-
+          python3 -I .github/scripts/minified-smoke.py verify-apk
+          --sdk "$ANDROID_HOME"
+          --apk-dir app/build/outputs/apk/smoke
+          --mapping app/build/outputs/mapping/smoke/mapping.txt
+          --out emulator/minified-smoke
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          ram-size: 4096M
+          disable-animations: true
+          script: >-
+            python3 -I .github/scripts/minified-smoke.py run
+            --apk-dir app/build/outputs/apk/smoke
+            --certs-dir "$RUNNER_TEMP/smoke-fixture"
+            --out emulator/minified-smoke
+      - name: Save the smoke's frames, redacted logs and summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: minified-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: emulator/minified-smoke/
+          if-no-files-found: ignore
+          retention-days: 14
+
   screenshots:
     name: Post screenshots on the PR
     needs: [android, emulator]

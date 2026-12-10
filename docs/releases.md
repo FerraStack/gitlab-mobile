@@ -21,6 +21,8 @@ The checks are:
 - `:app:lintDebug`: Android Lint; errors fail CI.
 - `:app:assembleDebug`: an installable APK, available in the run's **Artifacts** for 14 days.
 - `:app:assembleDebugAndroidTest`: compilation of the on-device smoke test. CI does not start an emulator or execute this test.
+- `minified-smoke` (its own job on a hosted x86_64 emulator, pull requests and manual runs): builds the `smoke` build type, which has the release build's R8 and resource shrinking and rules, a throwaway debug signature and the application ID `com.cboyxd.gitlab.smoke`. Before installing, it checks the APK's identity (package, not debuggable, debug-signed) and that R8 minified it. It then drives sign-in, a Home refresh, Inbox, Projects and an offline restart against a local HTTPS fixture, with no account or service. It fails on a crash in logcat or a timed-out step. Frames and redacted logs are in the run's `minified-smoke-…` artifact. Release signing and packaging are unchanged.
+  A local `smoke` build needs `.github/scripts/minified-smoke-certs.sh` first: it writes a throwaway CA into `app/src/smoke/res/raw`, which is git-ignored.
 
 Test XML and HTML reports and lint reports are uploaded even when checks fail, with a 14-day retention period. A fresh runner generates its own debug signing key, so APKs from separate CI runs may require uninstalling an older debug install first. Locally, an existing root `debug.keystore` remains supported.
 
