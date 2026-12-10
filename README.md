@@ -47,9 +47,7 @@ The app opens as a guest on GitLab.com; see [Signing in](#signing-in) to use you
 
 ### Update
 
-To update, install the new APK over the old one; don't uninstall first. If Android says the package
-conflicts with an existing one, you have a non-release (development) build installed — uninstall it
-first; in-app data is lost, including saved accounts, so you sign in again.
+To update, install the new APK over the old one; you don't need to uninstall first. A development (debug) build is a separate app, "GitLab (debug)", that installs beside the release app and cannot take its place or block its next update. If Android still refuses to install over an existing copy, one possible cause is an older development build from before debug builds had their own app ID: it has the release app's ID but a different signature. Uninstalling that copy clears the conflict, but it also deletes its in-app data, including saved accounts, so you sign in again.
 
 ### Verify your download
 
@@ -163,7 +161,7 @@ Requirements: JDK 25 (used in CI), Android SDK 36.1 and build-tools 36.0.0. The 
 ./gradlew :app:installDebug           # install on a connected device or emulator
 ```
 
-The tests cover the API layer (pagination limits, cancellation, JSON null handling, project counts, token parsing, error messages), guest mode and saved accounts, file-icon lookup (and that every shipped icon renders), Markdown parsing and the editor, and the main screens in Compose: Home, accounts, project page, code browser and file viewer with line selection, issue and merge request lists and pages. Screenshot tests record Home and the project page in both themes.
+The tests cover the API layer (pagination limits, cancellation, JSON null handling, project counts, token parsing, error messages), guest mode and saved accounts, file-icon lookup (and that every shipped icon renders), Markdown parsing and the editor, and the main screens in Compose: Home, accounts, project page, code browser and file viewer with line selection, issue and merge request lists and pages. `ReadmeScreenshotTest` records the 20 README screenshots, 10 surfaces in light and dark, with invented sample data; the committed images live in `docs/screenshots`, and the [Update README screenshots](.github/workflows/readme-screenshots.yml) workflow records them again.
 
 ## CI and releases
 
