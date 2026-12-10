@@ -350,7 +350,14 @@ class Smoke:
         raise SmokeFailure(f"uiautomator returned no window hierarchy three times: {redact(status.strip()[:200])}")
 
     def wait(self, what: str, probe, timeout_s: float = 90) -> ET.Element:
-        return poll(what, probe, timeout_s, fetch=self.dump, check=lambda: self.assert_running(what))
+        try:
+            return poll(what, probe, timeout_s, fetch=self.dump, check=lambda: self.assert_running(what))
+        except SmokeFailure as timeout:
+            # A crash between two checks still names itself: the app's own "Process:" line in logcat.
+            own = [line for line in crash_lines(self.logcat()) if PACKAGE in line]
+            if own:
+                raise SmokeFailure(f"{PACKAGE} crashed while waiting for {what}: {redact(own[0])}") from timeout
+            raise
 
     def tap(self, node: ET.Element) -> None:
         x, y = center(node)
@@ -411,7 +418,8 @@ class Smoke:
         self.launch()
         action = self.wait(
             "the first-run Sign in action",
-            lambda r: find_any(r, dict(res="add_instance_button"), dict(text="Sign in", clickable=True)),
+            # The banner's label is a Text; the clickable flag sits on its parent button, so no clickable filter.
+            lambda r: find_any(r, dict(res="add_instance_button"), dict(text="Sign in")),
             timeout_s=120,
         )
         self.tap(action)
@@ -448,7 +456,7 @@ class Smoke:
 
     def tab(self, res: str, text: str) -> None:
         node = self.wait(f"the {text} tab", lambda r: find_any(
-            r, dict(res=res), dict(text=text, clickable=True)), 60)
+            r, dict(res=res), dict(text=text)), 60)
         self.tap(node)
 
     def inbox(self) -> None:
