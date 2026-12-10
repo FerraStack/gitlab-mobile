@@ -36,6 +36,7 @@ FIXTURE_HOST = "10.0.2.2"  # the emulator's alias for the runner's loopback inte
 TOKEN = "glpat-smoke-fixture"  # a fake token: the fixture accepts any token
 TODO_TITLE = "Smoke fixture issue"
 TODO_PATH = "/api/v4/todos"
+DUMP_PATH = "/data/local/tmp/smoke-window.xml"  # uiautomator's dump file on the device
 
 USER = {
     "id": 1,
@@ -337,12 +338,16 @@ class Smoke:
             raise SmokeFailure(f"{PACKAGE} stopped while waiting for {what}: {redact(crashes)}")
 
     def dump(self) -> ET.Element:
+        # Written to a device file and read back: the dump to /dev/tty gave no XML on the hosted emulator. The
+        # status line uiautomator prints is kept, so a failure names its cause.
+        status = ""
         for _ in range(3):
-            root = parse_hierarchy(self.shell("uiautomator", "dump", "/dev/tty", timeout=45, check=False))
+            status = self.shell("uiautomator", "dump", DUMP_PATH, timeout=45, check=False)
+            root = parse_hierarchy(self.shell("cat", DUMP_PATH, timeout=30, check=False))
             if root is not None:
                 return root
             time.sleep(1)
-        raise SmokeFailure("uiautomator returned no window hierarchy three times")
+        raise SmokeFailure(f"uiautomator returned no window hierarchy three times: {redact(status.strip()[:200])}")
 
     def wait(self, what: str, probe, timeout_s: float = 90) -> ET.Element:
         return poll(what, probe, timeout_s, fetch=self.dump, check=lambda: self.assert_running(what))
