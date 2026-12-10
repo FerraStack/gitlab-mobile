@@ -186,9 +186,11 @@ def find_any(root: ET.Element, *queries: dict) -> ET.Element | None:
 
 
 def lowest(root: ET.Element, *, text: str) -> ET.Element | None:
-    """The clickable node with this exact text that sits lowest on screen (a bottom sheet is below the page)."""
-    matches = [node for node in root.iter("node")
-               if node.get("text") == text and node.get("clickable") == "true"]
+    """The node with this exact text that sits lowest on screen (a bottom sheet is below the page).
+
+    No clickable filter: a button's label is a Text whose clickable flag is on its parent.
+    """
+    matches = [node for node in root.iter("node") if node.get("text") == text]
     if not matches:
         return None
     return max(matches, key=lambda node: center(node)[1])

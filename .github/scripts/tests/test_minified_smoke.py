@@ -158,12 +158,13 @@ class ElementMatchingTest(unittest.TestCase):
         with self.assertRaises(MODULE.SmokeFailure):
             MODULE.screen_size("")
 
-    def test_lowest_picks_the_sheet_button_over_a_same_named_button_behind_it(self):
-        behind = node(text="Sign in", clickable="true", bounds="[100,800][980,900]")
-        sheet = node(text="Sign in", clickable="true", bounds="[100,2000][980,2150]")
+    def test_lowest_picks_the_sheet_button_over_a_same_named_text_behind_it(self):
+        # The button's label is a Text with clickable false (its parent is the clickable one).
+        behind = node(text="Sign in", clickable="false", bounds="[100,800][980,900]")
         title = node(text="Sign in", clickable="false", bounds="[100,1900][980,1950]")
+        sheet = node(text="Sign in", clickable="false", bounds="[486,2000][595,2050]")
         self.assertIs(sheet, MODULE.lowest(hierarchy(behind, title, sheet), text="Sign in"))
-        self.assertIsNone(MODULE.lowest(hierarchy(title), text="Sign in"))
+        self.assertIsNone(MODULE.lowest(hierarchy(node(text="Other", bounds="[0,0][1,1]")), text="Sign in"))
 
     def test_hierarchy_is_cut_out_of_the_dump_and_none_when_absent(self):
         raw = ("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\r\n"
