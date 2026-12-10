@@ -19,3 +19,5 @@ local.properties
 *.keystore
 gradle/gradle-daemon-jvm.properties
 __pycache__/
+# CI writes a throwaway fixture CA here for the minified smoke build (.github/scripts/minified-smoke-certs.sh).
+/app/src/smoke/res/raw/smoke_fixture_ca.pem

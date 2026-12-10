@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CI only (src/smoke). @raw/smoke_fixture_ca is written by .github/scripts/minified-smoke-certs.sh
+     before the smoke build; it is never committed. -->
+<network-security-config>
+    <base-config>
+        <trust-anchors>
+            <certificates src="@raw/smoke_fixture_ca" />
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
