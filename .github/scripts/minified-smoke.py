@@ -190,6 +190,17 @@ def find(root: ET.Element, *, res: str | None = None, text: str | None = None, c
     return None
 
 
+def system_wait_button(root: ET.Element) -> ET.Element | None:
+    """Only the two known Android first-boot ANRs. Never dismiss a dialog for the app under test."""
+    title = find(root, res="android:id/alertTitle")
+    if title is None or title.get("package") != "android" or title.get("text") not in {
+        "Pixel Launcher isn't responding", "com.google.android.googlesdksetup isn't responding",
+    }:
+        return None
+    button = find(root, res="android:id/aerr_wait", text="Wait", clickable=True)
+    return button if button is not None and button.get("package") == "android" else None
+
+
 def snapshot_banner(root: ET.Element) -> ET.Element | None:
     """The offline banner's text that names the snapshot. "You're offline" alone means no snapshot was read."""
     return find(root, contains=SNAPSHOT_BANNER)
@@ -476,6 +487,11 @@ class Smoke:
 
         # The banner's label is a Text; the clickable flag sits on its parent button, so no clickable filter.
         def banner(r: ET.Element) -> ET.Element | None:
+            wait = system_wait_button(r)
+            if wait is not None:
+                print("::warning::Waiting for a first-boot Android system process in front of Home")
+                self.tap(wait)
+                return None
             return find_any(r, dict(res="add_instance_button"), dict(text="Sign in"))
 
         self.tap(self.wait("the first-run Sign in action", banner, timeout_s=120))
@@ -559,21 +575,24 @@ class Smoke:
         details()
         self.frame("motion-home")
         routes = ("Projects", "Inbox", "Home")
-        self.shell("dumpsys", "gfxinfo", PACKAGE, "reset")
-        for title in routes:
-            self.tab(f"nav_item_{title.lower()}", title)
-        details()
-        report = self.shell("dumpsys", "gfxinfo", PACKAGE, "framestats")
-        (self.out / "motion-frames.txt").write_text(redact(report))
-        if not re.search(r"Total frames rendered:\s*[1-9]", report):
-            raise SmokeFailure("No rendered frames for the motion traversal")
+        count = 3 if os.environ.get("COMPARE_MOTION") == "true" else 1
+        for index in range(count):
+            self.shell("dumpsys", "gfxinfo", PACKAGE, "reset")
+            for title in routes:
+                self.tab(f"nav_item_{title.lower()}", title)
+            details()
+            report = self.shell("dumpsys", "gfxinfo", PACKAGE, "framestats")
+            suffix = "" if index == 0 else f"-{index + 1}"
+            (self.out / f"motion-frames{suffix}.txt").write_text(redact(report))
+            if not re.search(r"Total frames rendered:\s*[1-9]", report):
+                raise SmokeFailure("No rendered frames for the motion traversal")
 
         # Only synthetic signed-in data is on screen. No keyboard or sign-in is recorded.
         root = self.dump()
         tabs = [find(root, res=f"nav_item_{t.lower()}") for t in routes]
         if any(node is None for node in tabs):
             raise SmokeFailure("Missing tab controls on Home after motion traversal")
-        path = "/sdcard/navigation.mp4"
+        path = "/sdcard/navigation-main.mp4" if self.out.name == "main" else "/sdcard/navigation.mp4"
         with subprocess.Popen(
             ["adb", "shell", "screenrecord", "--size", "720x1600", "--time-limit", "12",
              "--bit-rate", "4000000", path], stdin=subprocess.DEVNULL,
@@ -592,6 +611,8 @@ class Smoke:
                     recorder.terminate()
         if recorder.returncode == 0:
             self.adb("pull", path, str(self.out / "navigation.mp4"))
+        elif os.environ.get("COMPARE_MOTION") == "true":
+            raise SmokeFailure("A paired comparison requires both motion recordings")
         else:
             print("::warning::Screen recording unavailable. See motion-frames.txt for the unrecorded pass.")
         self.wait("Home after the capture", lambda r: find(r, res="nav_item_home", selected=True), 30)

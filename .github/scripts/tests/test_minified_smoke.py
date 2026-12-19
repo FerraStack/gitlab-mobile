@@ -341,6 +341,21 @@ class TabSelectionTest(unittest.TestCase):
         self.assertIsNone(MODULE.find(hierarchy(projects, inbox), res="nav_item_inbox", selected=True))
 
 
+class SystemDialogTest(unittest.TestCase):
+    def test_only_the_known_system_dialogs_can_click_wait(self):
+        title = node(package="android", resource_id="android:id/alertTitle")
+        wait = node(package="android", text="Wait", resource_id="android:id/aerr_wait", clickable="true")
+        for app in ("Pixel Launcher", "com.google.android.googlesdksetup"):
+            title.set("text", f"{app} isn't responding")
+            self.assertIs(wait, MODULE.system_wait_button(hierarchy(title, wait)))
+        title.set("text", "GitLab (smoke) isn't responding")
+        self.assertIsNone(MODULE.system_wait_button(hierarchy(title, wait)))
+        title.set("text", "Pixel Launcher isn't responding")
+        wait.set("package", MODULE.PACKAGE)
+        self.assertIsNone(MODULE.system_wait_button(hierarchy(title, wait)))
+        self.assertIsNone(MODULE.system_wait_button(hierarchy(title)))
+
+
 class ProcessAndLogTest(unittest.TestCase):
     def test_only_a_start_line_for_our_process_proves_the_app_ran(self):
         self.assertFalse(MODULE.app_started(""))
