@@ -238,29 +238,6 @@ class FeatureScreensUiTest {
   }
 
   @Test
-  fun `failed log shortcut skips allowed failures and stage jump reaches a distant job`() {
-    var jobId: Long? = null
-    val state = Fakes.failedBuild()
-    val checks = (10L..39L).map {
-      GitLabJob(id = it, name = "optional-$it", stage = "build", status = "failed", allowFailure = true)
-    }
-    rule.setContent {
-      GitLabTheme(darkTheme = true, reducedMotion = true) {
-        PipelineDetailScreen(
-          state = state.copy(jobs = Loadable(checks + state.jobs.data, loaded = true)),
-          canWrite = false, onBack = {}, onRetryLoad = {}, onRetryPipeline = {}, onCancel = {},
-          onOpenJob = { jobId = it.id }, onOpenCommit = {}, onOpenInBrowser = {},
-        )
-      }
-    }
-    rule.onNodeWithText("Open log · tablet-tests").performClick()
-    assertEquals(3L, jobId)
-    rule.onNodeWithText("2 · test").performClick()
-    rule.onNodeWithText("tablet-tests").assertIsDisplayed()
-    rule.onNodeWithText("Retry").assertDoesNotExist()
-  }
-
-  @Test
   fun `PipelineDetailScreen shows retry action on failed pipeline`() {
     var retried = 0
     rule.setContent {

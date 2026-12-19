@@ -2,8 +2,6 @@ package com.cboyxd.gitlab
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import com.cboyxd.gitlab.ui.components.Tone
-import com.cboyxd.gitlab.ui.components.stateColors
 import com.cboyxd.gitlab.ui.theme.DarkGlColors
 import com.cboyxd.gitlab.ui.theme.GlColors
 import com.cboyxd.gitlab.ui.theme.LightGlColors
@@ -23,16 +21,6 @@ class StarContrastTest {
     for ((surface, color) in listOf("bg" to colors.bg, "surface2" to colors.surface2, "sunken" to colors.sunken, "surface" to colors.surface)) {
       val ratio = contrast(colors.star, color)
       assertTrue("$name star on $surface is $ratio:1", ratio >= 3.0)
-    }
-  }
-
-  @Test fun status_badges_hold_text_contrast_in_both_themes() {
-    for (colors in listOf(LightGlColors, DarkGlColors)) {
-      for (tone in Tone.entries) {
-        val (bg, fg) = stateColors(colors, tone)
-        assertTrue("$tone contrast is ${contrast(bg, fg)}:1", contrast(bg, fg) >= 4.5)
-      }
-      assertTrue(stateColors(colors, Tone.Info).first != colors.primarySolid)
     }
   }
 

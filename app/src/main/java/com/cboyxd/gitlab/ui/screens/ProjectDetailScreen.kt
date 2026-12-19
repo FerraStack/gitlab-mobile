@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Commit
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.History
@@ -53,11 +51,13 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.VpnKey
+import com.cboyxd.gitlab.ui.components.LoadingPlaceholder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -69,10 +69,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -87,21 +88,18 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.cboyxd.gitlab.data.model.GitLabProject
 import com.cboyxd.gitlab.data.model.GitLabRelease
-import com.cboyxd.gitlab.ui.components.AvatarImage
+import com.cboyxd.gitlab.ui.components.ColorTile
 import com.cboyxd.gitlab.ui.components.EmptyState
 import com.cboyxd.gitlab.ui.components.ErrorState
 import com.cboyxd.gitlab.ui.components.FullScreenState
 import com.cboyxd.gitlab.ui.components.GlBadge
-import com.cboyxd.gitlab.ui.components.GlButton
-import com.cboyxd.gitlab.ui.components.GlCard
 import com.cboyxd.gitlab.ui.components.GlDivider
 import com.cboyxd.gitlab.ui.components.GlIconAction
 import com.cboyxd.gitlab.ui.components.GlRow
+import com.cboyxd.gitlab.ui.components.GlSectionBand
 import com.cboyxd.gitlab.ui.components.GlTopBar
-import com.cboyxd.gitlab.ui.components.IconTile
 import com.cboyxd.gitlab.ui.components.InlineError
 import com.cboyxd.gitlab.ui.components.LanguageBar
-import com.cboyxd.gitlab.ui.components.LoadingPlaceholder
 import com.cboyxd.gitlab.ui.components.LoadingState
 import com.cboyxd.gitlab.ui.components.MarkdownContext
 import com.cboyxd.gitlab.ui.components.MarkdownText
@@ -110,8 +108,10 @@ import com.cboyxd.gitlab.ui.components.SwapIcon
 import com.cboyxd.gitlab.ui.components.Tone
 import com.cboyxd.gitlab.ui.components.formatCompact
 import com.cboyxd.gitlab.ui.components.pressable
+import com.cboyxd.gitlab.ui.components.AvatarImage
 import com.cboyxd.gitlab.ui.theme.Gl
 import com.cboyxd.gitlab.ui.theme.GlSpace
+import com.cboyxd.gitlab.ui.theme.GlTile
 import com.cboyxd.gitlab.ui.viewmodel.ProjectDetailState
 import com.cboyxd.gitlab.ui.viewmodel.ProjectSection
 
@@ -284,39 +284,33 @@ private fun ProjectPage(
       GlDivider()
     }
 
-    item(key = "source") {
-      val ref = state.effectiveRef?.takeUnless { project.emptyRepo }
-      val isTag = ref != null && state.tags.data.any { it.name == ref } && state.branches.data.none { it.name == ref }
-      SourceActions(ref, isTag, onChangeBranch, onOpenCode)
-    }
-
     item(key = "sections") {
       Column(Modifier.padding(vertical = 4.dp)) {
         // Exact counts once they arrive; the project's cached counter only as a stand-in until then.
         val counts = state.counts.data
         if (project.issuesEnabled != false) {
           val issues = counts?.openIssues ?: project.openIssuesCount.takeIf { !state.counts.loaded }
-          NavRow(Icons.Outlined.Adjust, "Issues", issues?.let(::formatCompact), loading = issues == null && state.counts.loading) {
+          NavRow(Icons.Outlined.Adjust, GlTile.green, "Issues", issues?.let(::formatCompact), loading = issues == null && state.counts.loading) {
             onOpenSection(ProjectSection.ISSUES)
           }
         }
         if (project.mergeRequestsEnabled != false) {
           val mergeRequests = counts?.openMergeRequests
-          NavRow(Icons.Outlined.MergeType, "Merge requests", mergeRequests?.let(::formatCompact), loading = mergeRequests == null && state.counts.loading) {
+          NavRow(Icons.Outlined.MergeType, GlTile.blue, "Merge requests", mergeRequests?.let(::formatCompact), loading = mergeRequests == null && state.counts.loading) {
             onOpenSection(ProjectSection.MERGE_REQUESTS)
           }
         }
         if (project.jobsEnabled != false) {
-          NavRow(Icons.Outlined.PlayCircleOutline, "Pipelines", null) { onOpenSection(ProjectSection.PIPELINES) }
-          NavRow(Icons.Outlined.Public, "Environments", null) { onOpenSection(ProjectSection.ENVIRONMENTS) }
+          NavRow(Icons.Outlined.PlayCircleOutline, GlTile.yellow, "Pipelines", null) { onOpenSection(ProjectSection.PIPELINES) }
+          NavRow(Icons.Outlined.Public, GlTile.blue, "Environments", null) { onOpenSection(ProjectSection.ENVIRONMENTS) }
           if (canWrite) {
-            NavRow(Icons.Outlined.VpnKey, "CI/CD variables", null) { onOpenSection(ProjectSection.CI_VARIABLES) }
+            NavRow(Icons.Outlined.VpnKey, GlTile.gray, "CI/CD variables", null) { onOpenSection(ProjectSection.CI_VARIABLES) }
           }
         }
         val releases = state.releases
         val releaseCount = releases.data.size.takeIf { releases.loaded && releases.error == null }
         // A full page (20) means there are more on the server.
-        NavRow(Icons.Outlined.Sell, "Releases", releaseCount?.takeIf { it > 0 }?.let { if (it >= 20) "$it+" else it.toString() }) {
+        NavRow(Icons.Outlined.Sell, GlTile.gray, "Releases", releaseCount?.takeIf { it > 0 }?.let { if (it >= 20) "$it+" else it.toString() }) {
           onOpenSection(ProjectSection.RELEASES)
         }
         releases.data.firstOrNull { !it.upcoming }?.let { latest ->
@@ -325,21 +319,27 @@ private fun ProjectPage(
         val contributors = state.contributors
         NavRow(
           Icons.Outlined.Group,
+          GlTile.orange,
           "Contributors",
           contributors.data.size.takeIf { contributors.loaded && contributors.error == null && it > 0 }?.toString(),
         ) { onOpenSection(ProjectSection.CONTRIBUTORS) }
-        NavRow(Icons.Outlined.Code, "Snippets", null, onClick = onOpenSnippets)
+        NavRow(Icons.Outlined.Code, GlTile.purple, "Snippets", null, onClick = onOpenSnippets)
       }
     }
 
     item(key = "code") {
       GlDivider()
       Column(Modifier.padding(vertical = 4.dp)) {
-        NavRow(Icons.Outlined.Commit, "Commits", null) { onOpenSection(ProjectSection.COMMITS) }
-        NavRow(Icons.Outlined.AccountTree, "Branches", state.branches.takeIf { it.loaded && it.error == null }?.data?.size?.toString()) {
+        val ref = state.effectiveRef
+        if (ref != null && !project.emptyRepo) {
+          BranchRow(ref = ref, isTag = state.tags.data.any { it.name == ref } && state.branches.data.none { it.name == ref }, onChange = onChangeBranch)
+        }
+        NavRow(Icons.Outlined.Code, GlTile.slate, "Code", null, onClick = onOpenCode)
+        NavRow(Icons.Outlined.Commit, GlTile.slate, "Commits", null) { onOpenSection(ProjectSection.COMMITS) }
+        NavRow(Icons.Outlined.AccountTree, GlTile.slate, "Branches", state.branches.takeIf { it.loaded && it.error == null }?.data?.size?.toString()) {
           onOpenSection(ProjectSection.BRANCHES)
         }
-        NavRow(Icons.Outlined.LocalOffer, "Tags", state.tags.takeIf { it.loaded && it.error == null }?.data?.size?.toString()) {
+        NavRow(Icons.Outlined.LocalOffer, GlTile.slate, "Tags", state.tags.takeIf { it.loaded && it.error == null }?.data?.size?.toString()) {
           onOpenSection(ProjectSection.TAGS)
         }
       }
@@ -453,16 +453,18 @@ private fun ProjectHeader(
 
     Spacer(Modifier.height(14.dp))
     val visibility = project.visibility.ifBlank { "public" }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      HeaderLine(
-        icon = when (visibility.lowercase()) {
-          "private" -> Icons.Outlined.Lock
-          "internal" -> Icons.Outlined.Shield
-          else -> Icons.Outlined.Public
-        },
-        text = AnnotatedString(visibility.replaceFirstChar { it.uppercase() }),
-      )
+    HeaderLine(
+      icon = when (visibility.lowercase()) {
+        "private" -> Icons.Outlined.Lock
+        "internal" -> Icons.Outlined.Shield
+        else -> Icons.Outlined.Public
+      },
+      text = AnnotatedString(visibility.replaceFirstChar { it.uppercase() }),
+    )
+    Spacer(Modifier.height(10.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
       HeaderLine(Icons.Outlined.StarOutline, countLine(project.starCount, "star", "stars"))
+      Spacer(Modifier.width(24.dp))
       HeaderLine(Icons.Outlined.CallSplit, countLine(project.forksCount, "fork", "forks"))
     }
 
@@ -544,8 +546,8 @@ private fun ProjectHeader(
 private fun HeaderLine(icon: ImageVector, text: AnnotatedString) {
   Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
     Icon(icon, contentDescription = null, tint = Gl.colors.textSecondary, modifier = Modifier.size(20.dp))
-    Spacer(Modifier.width(6.dp))
-    Text(text, style = Gl.type.bodySmall, color = Gl.colors.textSecondary)
+    Spacer(Modifier.width(12.dp))
+    Text(text, style = Gl.type.body, color = Gl.colors.textSecondary)
   }
 }
 
@@ -581,10 +583,10 @@ private fun RowScope.HeaderButton(
 }
 
 @Composable
-private fun NavRow(icon: ImageVector, title: String, count: String?, loading: Boolean = false, onClick: () -> Unit) {
+private fun NavRow(icon: ImageVector, tile: Color, title: String, count: String?, loading: Boolean = false, onClick: () -> Unit) {
   GlRow(
     title = title,
-    leading = { IconTile(icon, tint = Gl.colors.textSecondary, background = Gl.colors.surface2) },
+    leading = { ColorTile(icon, tile) },
     trailing = when {
       count != null -> { { Text(count, style = Gl.type.body.copy(fontFeatureSettings = "tnum"), color = Gl.colors.textSecondary) } }
       // A quiet placeholder so the count doesn't pop in beside an empty row.
@@ -629,44 +631,26 @@ private fun LatestReleaseCard(release: GitLabRelease, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SourceActions(ref: String?, isTag: Boolean, onChange: () -> Unit, onOpenCode: () -> Unit) {
-  GlCard(Modifier.padding(horizontal = GlSpace.margin, vertical = 12.dp)) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp)) {
-      if (ref == null || maxWidth / LocalDensity.current.fontScale < 270.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (ref != null) BranchRow(ref, isTag, onChange, Modifier.fillMaxWidth())
-          GlButton(text = "Code", icon = Icons.Outlined.Code, onClick = onOpenCode, modifier = Modifier.fillMaxWidth())
-        }
-      } else {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          BranchRow(ref, isTag, onChange, Modifier.weight(1f))
-          Spacer(Modifier.width(8.dp))
-          GlButton(text = "Code", icon = Icons.Outlined.Code, onClick = onOpenCode)
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun BranchRow(ref: String, isTag: Boolean, onChange: () -> Unit, modifier: Modifier) {
+private fun BranchRow(ref: String, isTag: Boolean, onChange: () -> Unit) {
   val c = Gl.colors
   Row(
-    modifier = modifier.clip(RoundedCornerShape(10.dp))
-      .clickable(role = Role.Button, onClickLabel = if (isTag) "Change tag" else "Change branch", onClick = onChange)
-      .heightIn(min = GlSpace.touch).padding(horizontal = 8.dp),
+    modifier = Modifier
+      .fillMaxWidth()
+      .heightIn(min = 64.dp)
+      .padding(start = GlSpace.margin, end = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(
-      if (isTag) Icons.Outlined.LocalOffer else Icons.Outlined.AccountTree,
-      contentDescription = null, tint = c.accent, modifier = Modifier.size(20.dp),
-    )
-    Spacer(Modifier.width(10.dp))
-    Column(Modifier.weight(1f)) {
-      Text(if (isTag) "Current tag" else "Current branch", style = Gl.type.meta, color = c.textSecondary)
-      Text(ref, style = Gl.type.label, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+      Icon(if (isTag) Icons.Outlined.LocalOffer else Icons.Outlined.AccountTree, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(22.dp))
     }
-    Icon(Icons.Outlined.ExpandMore, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
+    Spacer(Modifier.width(16.dp))
+    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+      Text(if (isTag) "Current tag" else "Current branch", style = Gl.type.bodySmall, color = c.textSecondary)
+      Text(ref, style = Gl.type.rowTitle, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    TextButton(onClick = onChange) {
+      Text("Change", style = Gl.type.label.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
+    }
   }
 }
 

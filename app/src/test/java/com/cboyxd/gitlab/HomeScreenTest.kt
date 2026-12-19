@@ -9,8 +9,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.cboyxd.gitlab.ui.screens.HomeScreen
-import com.cboyxd.gitlab.ui.screens.latestFailedPipeline
-import com.cboyxd.gitlab.ui.screens.reviewFor
 import com.cboyxd.gitlab.ui.theme.GitLabTheme
 import com.cboyxd.gitlab.ui.viewmodel.BottomTab
 import com.cboyxd.gitlab.ui.viewmodel.GitLabUiState
@@ -51,36 +49,6 @@ class HomeScreenTest {
         )
       }
     }
-  }
-
-  @Test
-  fun `attention shortcuts open the actual pipeline and review`() {
-    show(Fakes.reviewState())
-    rule.onNodeWithText("Failed pipeline #145").performClick()
-    rule.onNodeWithText("Review !12", substring = true).performClick()
-    assertEquals(listOf(ScreenDestination.PipelineDetail(1, 145), ScreenDestination.MergeRequestDetail(1, 12)), navigated)
-  }
-
-  @Test
-  fun `a newer run only supersedes a failure on the same project and ref`() {
-    val failed = Fakes.reviewState().pipelines.data.single()
-    val rerun = failed.copy(id = failed.id + 1, status = "success")
-    assertEquals(null, latestFailedPipeline(listOf(failed, rerun)))
-    assertEquals(null, latestFailedPipeline(listOf(rerun.copy(status = "running"), failed)))
-    assertEquals(failed, latestFailedPipeline(listOf(failed, rerun.copy(projectId = 2))))
-    assertEquals(failed, latestFailedPipeline(listOf(failed, rerun.copy(ref = "main"))))
-  }
-
-  @Test
-  fun `review excludes drafts closed requests own and unassigned work`() {
-    val mr = Fakes.reviewState().mergeRequests.data.single()
-    val ignored = listOf(
-      mr.copy(draft = true), mr.copy(workInProgress = true), mr.copy(state = "closed"),
-      mr.copy(author = Fakes.user), mr.copy(reviewers = emptyList()),
-    )
-    assertEquals(null, reviewFor(Fakes.user.id, ignored))
-    assertEquals(null, reviewFor(null, listOf(mr)))
-    assertEquals(mr, reviewFor(Fakes.user.id, ignored + mr))
   }
 
   private fun scrollTo(text: String) {

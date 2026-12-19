@@ -20,7 +20,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -876,9 +875,6 @@ fun MergeRequestDetailScreen(
   }
 }
 
-// Header (including optional refresh error), changes, post, status header, status.
-private const val MR_CONVERSATION_INDEX = 5
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MergeRequestOverview(
@@ -918,29 +914,11 @@ private fun MergeRequestOverview(
   val listState = rememberLazyListState()
   val scope = rememberCoroutineScope()
   var showAllActivity by rememberSaveable(state.projectId, state.iid) { mutableStateOf(false) }
-  // The timeline falls back to flat notes while discussions are unavailable. GitLab.com
-  // may hide both from guests, in which case the merge request still carries a count.
-  val commentCount = remember(state.discussions, state.notes, state.discussionsTruncated, mr?.userNotesCount) {
-    val visible = state.discussions.data.sumOf { d -> d.notes.count { !it.system } }
-    val fallback = state.notes.data.count { !it.system }
-    when {
-      !state.discussions.loaded || state.discussions.error != null || state.discussionsTruncated ->
-        maxOf(visible, fallback, mr?.userNotesCount ?: 0)
-      visible == 0 -> fallback
-      else -> visible
-    }
-  }
-  val threads = remember(state.discussions.data, showAllActivity) {
-    state.discussions.data.filter { d -> showAllActivity || d.notes.any { !it.system } }
-  }
-  val firstOpen = if (state.discussions.error != null) -1 else threads.indexOfFirst { thread ->
-    !thread.individualNote && thread.notes.any { !it.system && it.resolvable && it.resolved != true }
-  }
-  val reducedMotion = Gl.reducedMotion
-  fun jumpTo(index: Int) {
-    scope.launch {
-      if (reducedMotion) listState.scrollToItem(index) else listState.animateScrollToItem(index)
-    }
+  // GitLab.com hides discussions from guests; the merge request's own counter still has the number.
+  val commentCount = if (state.discussions.loaded && state.discussions.error == null) {
+    state.discussions.data.sumOf { d -> d.notes.count { !it.system } }
+  } else {
+    mr?.userNotesCount ?: 0
   }
   val scrolledPastTitle by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
 
@@ -990,37 +968,10 @@ private fun MergeRequestOverview(
                 DetailRefPill(mr.targetBranch)
                 if (state.busy) BusyDot()
               }
-              if (state.mergeRequest.error != null) {
-                InlineError(state.mergeRequest.error, Modifier.padding(horizontal = GlSpace.margin, vertical = 4.dp), onRetry = onRetry)
-              }
             }
-            item(key = "changes") {
-              Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                FlowRow(
-                  modifier = Modifier.fillMaxWidth().padding(start = GlSpace.margin, end = 4.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                  Text(
-                    "Changes", color = c.textPrimary, style = Gl.type.sectionTitle,
-                    modifier = Modifier.align(Alignment.CenterVertically).semantics { heading() },
-                  )
-                  GlButton(
-                    plural(commentCount, "comment", "comments"),
-                    onClick = { jumpTo(MR_CONVERSATION_INDEX) },
-                    kind = GlButtonKind.Ghost,
-                    icon = Icons.Outlined.ChatBubbleOutline,
-                  )
-                }
-                ChangesRows(state, onOpenPage)
-                if (firstOpen >= 0) {
-                  // Timeline header and top rail are the two items before the filtered threads.
-                  DetailRow(
-                    icon = Icons.Outlined.ChatBubbleOutline,
-                    iconTint = c.warning,
-                    title = "First unresolved thread",
-                    onClick = { jumpTo(MR_CONVERSATION_INDEX + 2 + firstOpen) },
-                  ) { Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = c.textSecondary) }
-                }
+            if (state.mergeRequest.error != null) {
+              item(key = "mr-error") {
+                InlineError(state.mergeRequest.error, Modifier.padding(horizontal = GlSpace.margin, vertical = 4.dp), onRetry = onRetry)
               }
             }
             item(key = "post") {
@@ -1049,6 +1000,14 @@ private fun MergeRequestOverview(
               }
             }
 
+            item(key = "comments-link") {
+              GlButton(plural(commentCount, "comment", "comments"), onClick = {
+                scope.launch { listState.animateScrollToItem(if (state.mergeRequest.error != null) 8 else 7) }
+              }, kind = GlButtonKind.Ghost, icon = Icons.Outlined.ChatBubbleOutline, modifier = Modifier.fillMaxWidth())
+            }
+            item(key = "changes-header") { DetailSectionHeader("Changes") }
+            item(key = "changes") { ChangesRows(state, onOpenPage) }
+
             item(key = "status-header") { DetailSectionHeader("Status") }
             item(key = "status") {
               StatusRows(
@@ -1070,11 +1029,12 @@ private fun MergeRequestOverview(
 
             item(key = "timeline-header") {
               DetailSectionHeader("Conversation · $commentCount")
-              FlowRow(Modifier.fillMaxWidth().padding(horizontal = GlSpace.margin), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Row(Modifier.fillMaxWidth().padding(horizontal = GlSpace.margin), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlButton("Comments", { showAllActivity = false }, kind = if (!showAllActivity) GlButtonKind.Secondary else GlButtonKind.Ghost)
                 GlButton("All activity", { showAllActivity = true }, kind = if (showAllActivity) GlButtonKind.Secondary else GlButtonKind.Ghost)
               }
             }
+            val threads = state.discussions.data.filter { d -> showAllActivity || d.notes.any { !it.system } }
             if (threads.isEmpty() || state.discussions.error != null) {
               timeline(
                 notes = state.notes.copy(data = if (showAllActivity) state.notes.data else state.notes.data.filterNot { it.system }),
@@ -1158,89 +1118,39 @@ private fun MergeRequestOverview(
 
 /** "534 files changed +12,881 −6,776", commits and pipelines; each opens its own page. */
 @Composable
-private fun ChangeCard(
-  icon: ImageVector,
-  title: String,
-  action: String,
-  onClick: () -> Unit,
-  modifier: Modifier,
-  detail: @Composable () -> Unit,
-) {
-  val c = Gl.colors
-  val shape = RoundedCornerShape(14.dp)
-  Column(
-    modifier = modifier.clip(shape).background(c.surface2).border(1.dp, c.border, shape)
-      .pressable(onClick = onClick, onClickLabel = action)
-      .padding(horizontal = 12.dp, vertical = 10.dp),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      Icon(icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
-      Text(title, style = Gl.type.label, color = c.textPrimary)
-    }
-    Box(Modifier.heightIn(min = 22.dp), contentAlignment = Alignment.CenterStart) { detail() }
-  }
-}
-
-@Composable
 private fun ChangesRows(state: MergeRequestDetailState, onOpenPage: (MrPage) -> Unit) {
   val c = Gl.colors
   val diffs = state.diffs
-  val commits = state.commits
-  val partial = state.diffsTruncated || remember(diffs.data) { diffs.data.any { it.collapsed || it.tooLarge } }
   val stats = remember(diffs.data) { diffStats(diffs.data) }
-  val fileCount = state.diffsTotalCount?.takeIf { it >= diffs.data.size }
-  val files: @Composable (Modifier) -> Unit = { modifier ->
-    ChangeCard(
+  Column {
+    DetailRow(
       icon = Icons.Outlined.Difference,
       title = when {
-        diffs.loaded && diffs.error == null && !state.diffsTruncated -> plural(diffs.data.size, "file changed", "files changed")
-        fileCount != null -> plural(fileCount, "file changed", "files changed")
-        state.mergeRequest.data?.changesCount == "1" -> "1 file changed"
-        !state.mergeRequest.data?.changesCount.isNullOrBlank() -> "${state.mergeRequest.data?.changesCount} files changed"
+        diffs.loaded && diffs.error == null -> plural(diffs.data.size, "file changed", "files changed")
+        state.mergeRequest.data?.changesCount != null -> "${state.mergeRequest.data?.changesCount} files changed"
         else -> "Files changed"
       },
       onClick = { onOpenPage(MrPage.FILES) },
-      action = "Show changed files",
-      modifier = modifier,
+      onClickLabel = "Show changed files",
     ) {
       when {
         diffs.initialLoading -> SmallSpinner()
-        diffs.error != null -> Text("Changes unavailable", style = Gl.type.meta, color = c.danger)
-        partial -> Text("Partial diff", style = Gl.type.meta, color = c.warning)
-        diffs.loaded -> DiffCounts(stats.added, stats.removed)
-        else -> Text("View diff", style = Gl.type.meta, color = c.textSecondary)
+        diffs.error != null && diffs.data.isEmpty() -> Icon(Icons.Outlined.ErrorOutline, "Unable to load changes", tint = c.danger, modifier = Modifier.size(18.dp))
+        else -> DiffCounts(stats.added, stats.removed)
       }
     }
-  }
-  val history: @Composable (Modifier) -> Unit = { modifier ->
-    ChangeCard(
+    GlDivider()
+    val commits = state.commits
+    DetailRow(
       icon = Icons.Outlined.Commit,
       title = if (commits.loaded && commits.error == null) plural(commits.data.size, "commit", "commits") else "Commits",
       onClick = { onOpenPage(MrPage.COMMITS) },
-      action = "Show commits",
-      modifier = modifier,
+      onClickLabel = "Show commits",
     ) {
-      val head = commits.data.firstOrNull()
       when {
         commits.initialLoading -> SmallSpinner()
-        commits.error != null -> Text("History unavailable", style = Gl.type.meta, color = c.danger)
-        head != null -> Text(head.shortId.ifBlank { head.id.take(8) }, style = Gl.type.mono, color = c.textSecondary)
-        else -> Text("View history", style = Gl.type.meta, color = c.textSecondary)
-      }
-    }
-  }
-  Column {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = GlSpace.margin, vertical = 4.dp)) {
-      if (maxWidth / LocalDensity.current.fontScale < 304.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          files(Modifier.fillMaxWidth())
-          history(Modifier.fillMaxWidth())
-        }
-      } else {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          files(Modifier.weight(1f).fillMaxHeight())
-          history(Modifier.weight(1f).fillMaxHeight())
+        else -> commits.data.firstOrNull()?.createdAt?.takeIf { it.isNotBlank() }?.let {
+          Text(it, style = Gl.type.bodySmall, color = c.textSecondary)
         }
       }
     }
@@ -1970,15 +1880,12 @@ private fun SmallSpinner() {
   com.cboyxd.gitlab.ui.components.LoadingPlaceholder()
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DiffCounts(added: Int, removed: Int) {
   val c = Gl.colors
-  FlowRow(
-    modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "$added lines added, $removed removed" },
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
+  Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "$added lines added, $removed removed" }) {
     Text("+${grouped(added)}", style = Gl.type.numeric.copy(fontSize = Gl.type.rowTitle.fontSize), color = c.success)
+    Spacer(Modifier.width(6.dp))
     Text("−${grouped(removed)}", style = Gl.type.numeric.copy(fontSize = Gl.type.rowTitle.fontSize), color = c.danger)
   }
 }
