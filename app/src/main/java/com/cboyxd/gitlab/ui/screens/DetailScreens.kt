@@ -918,12 +918,15 @@ private fun MergeRequestOverview(
   val listState = rememberLazyListState()
   val scope = rememberCoroutineScope()
   var showAllActivity by rememberSaveable(state.projectId, state.iid) { mutableStateOf(false) }
-  // GitLab.com hides discussions from guests; the merge request's own counter still has the number.
-  val commentCount = remember(state.discussions, state.discussionsTruncated, mr?.userNotesCount) {
+  // The timeline falls back to flat notes while discussions are unavailable. GitLab.com
+  // may hide both from guests, in which case the merge request still carries a count.
+  val commentCount = remember(state.discussions, state.notes, state.discussionsTruncated, mr?.userNotesCount) {
     val visible = state.discussions.data.sumOf { d -> d.notes.count { !it.system } }
+    val fallback = state.notes.data.count { !it.system }
     when {
-      !state.discussions.loaded || state.discussions.error != null -> mr?.userNotesCount ?: 0
-      state.discussionsTruncated -> maxOf(visible, mr?.userNotesCount ?: 0)
+      !state.discussions.loaded || state.discussions.error != null || state.discussionsTruncated ->
+        maxOf(visible, fallback, mr?.userNotesCount ?: 0)
+      visible == 0 -> fallback
       else -> visible
     }
   }
@@ -1067,7 +1070,7 @@ private fun MergeRequestOverview(
 
             item(key = "timeline-header") {
               DetailSectionHeader("Conversation · $commentCount")
-              Row(Modifier.fillMaxWidth().padding(horizontal = GlSpace.margin), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              FlowRow(Modifier.fillMaxWidth().padding(horizontal = GlSpace.margin), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlButton("Comments", { showAllActivity = false }, kind = if (!showAllActivity) GlButtonKind.Secondary else GlButtonKind.Ghost)
                 GlButton("All activity", { showAllActivity = true }, kind = if (showAllActivity) GlButtonKind.Secondary else GlButtonKind.Ghost)
               }

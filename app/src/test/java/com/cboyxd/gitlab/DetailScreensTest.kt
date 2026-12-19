@@ -130,6 +130,16 @@ class DetailScreensTest {
   }
 
   @Test
+  fun `a fallback timeline counts its comments without system activity`() {
+    val base = Fakes.mergeRequestDetail()
+    val activity = GitLabNote(id = 27, body = "Renamed", system = true)
+    showMr(base.copy(notes = base.notes.copy(data = base.notes.data + activity)))
+    rule.onNodeWithText("1 comment").assertIsDisplayed().performClick()
+    rule.onNodeWithText("Conversation · 1").assertIsDisplayed()
+    rule.onNodeWithText("Looks good to me.", substring = true).assertIsDisplayed()
+  }
+
+  @Test
   fun `a single comment reads in the singular`() {
     val base = Fakes.mergeRequestDetail()
     val note = GitLabNote(id = 3, body = "Ship it.", author = Fakes.user, createdAt = "1h ago")
