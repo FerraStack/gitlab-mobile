@@ -6,17 +6,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,7 +68,6 @@ import kotlinx.coroutines.delay
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -157,13 +148,6 @@ import kotlinx.coroutines.launch
 internal val GlMaxContentWidth = 840.dp
 internal val GlMaxTwoPaneWidth = 1280.dp
 
-@Immutable
-private data class NavKey(
-  val destination: ScreenDestination,
-  val tab: BottomTab,
-  val depth: Int,
-)
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
@@ -231,175 +215,141 @@ fun MainScreen(viewModel: GitLabViewModel, onExit: () -> Unit) {
     }
   }
 
-  val showTopNav = uiState.destination is ScreenDestination.MainTabs && uiState.bootstrapped && uiState.storageError == null
-
   CompositionLocalProvider(LocalImageAuth provides imageAuth) {
-  AppScaffoldLayout(
-    snackbarHost = {
-      SnackbarHost(snackbarHostState) { data ->
-        Snackbar(
-          snackbarData = data,
-          containerColor = c.textPrimary,
-          contentColor = c.bg,
-          actionColor = c.bg,
-          dismissActionContentColor = c.bg,
-          shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-        )
-      }
-    },
-    bottomBar = {
-      if (showTopNav && !useRail) {
-        Column {
-          GlDivider()
-          NavigationBar(containerColor = c.surface, tonalElevation = 0.dp, modifier = Modifier.testTag("main_bottom_nav")) {
-            val itemColors = NavigationBarItemDefaults.colors(
+    NavigationPages(uiState) { page, active ->
+      val showTopNav = page.destination is ScreenDestination.MainTabs && page.bootstrapped && page.storageError == null
+      AppScaffoldLayout(
+        snackbarHost = {
+          if (active) SnackbarHost(snackbarHostState) { data ->
+            Snackbar(
+              snackbarData = data,
+              containerColor = c.textPrimary,
+              contentColor = c.bg,
+              actionColor = c.bg,
+              dismissActionContentColor = c.bg,
+              shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            )
+          }
+        },
+        bottomBar = {
+          if (showTopNav && !useRail) {
+            Column {
+              GlDivider()
+              NavigationBar(containerColor = c.surface, tonalElevation = 0.dp, modifier = Modifier.testTag("main_bottom_nav")) {
+                val itemColors = NavigationBarItemDefaults.colors(
+                  selectedIconColor = c.accent,
+                  selectedTextColor = c.textPrimary,
+                  unselectedIconColor = c.textSecondary,
+                  unselectedTextColor = c.textPrimary,
+                  indicatorColor = c.accentBg,
+                )
+                TabItem(BottomTab.HOME, page.currentTab, Icons.Filled.Home, Icons.Outlined.Home, itemColors, viewModel::switchTab)
+                TabItem(BottomTab.PROJECTS, page.currentTab, Icons.Filled.Folder, Icons.Outlined.Folder, itemColors, viewModel::switchTab)
+                NavigationBarItem(
+                  selected = page.currentTab == BottomTab.INBOX,
+                  onClick = { viewModel.switchTab(BottomTab.INBOX) },
+                  icon = { InboxTabIcon(page.currentTab == BottomTab.INBOX, page.unreadCount) },
+                  label = { Text(BottomTab.INBOX.title, style = Gl.type.badge) },
+                  colors = itemColors,
+                  modifier = Modifier
+                    .testTag("nav_item_inbox")
+                    .semantics { contentDescription = if (page.unreadCount > 0) "Inbox, ${page.unreadCount} to-dos" else "Inbox" },
+                )
+              }
+            }
+          }
+        },
+      ) {
+        if (showTopNav && useRail) {
+          NavigationRail(
+            containerColor = c.surface,
+            windowInsets = WindowInsets(0, 0, 0, 0),
+            modifier = Modifier.testTag("main_nav_rail"),
+          ) {
+            val railColors = NavigationRailItemDefaults.colors(
               selectedIconColor = c.accent,
               selectedTextColor = c.textPrimary,
               unselectedIconColor = c.textSecondary,
               unselectedTextColor = c.textPrimary,
               indicatorColor = c.accentBg,
             )
-            TabItem(BottomTab.HOME, uiState.currentTab, Icons.Filled.Home, Icons.Outlined.Home, itemColors, viewModel::switchTab)
-            TabItem(BottomTab.PROJECTS, uiState.currentTab, Icons.Filled.Folder, Icons.Outlined.Folder, itemColors, viewModel::switchTab)
-            NavigationBarItem(
-              selected = uiState.currentTab == BottomTab.INBOX,
+            Spacer(Modifier.size(8.dp))
+            RailTabItem(BottomTab.HOME, page.currentTab, Icons.Filled.Home, Icons.Outlined.Home, railColors, viewModel::switchTab)
+            RailTabItem(BottomTab.PROJECTS, page.currentTab, Icons.Filled.Folder, Icons.Outlined.Folder, railColors, viewModel::switchTab)
+            NavigationRailItem(
+              selected = page.currentTab == BottomTab.INBOX,
               onClick = { viewModel.switchTab(BottomTab.INBOX) },
-              icon = { InboxTabIcon(uiState.currentTab == BottomTab.INBOX, uiState.unreadCount) },
+              icon = { InboxTabIcon(page.currentTab == BottomTab.INBOX, page.unreadCount) },
               label = { Text(BottomTab.INBOX.title, style = Gl.type.badge) },
-              colors = itemColors,
+              colors = railColors,
               modifier = Modifier
                 .testTag("nav_item_inbox")
-                .semantics { contentDescription = if (uiState.unreadCount > 0) "Inbox, ${uiState.unreadCount} to-dos" else "Inbox" },
+                .semantics { contentDescription = if (page.unreadCount > 0) "Inbox, ${page.unreadCount} to-dos" else "Inbox" },
             )
           }
+          Box(Modifier.width(1.dp).fillMaxHeight().background(c.border))
         }
-      }
-    },
-  ) {
-      if (showTopNav && useRail) {
-        NavigationRail(
-          containerColor = c.surface,
-          windowInsets = WindowInsets(0, 0, 0, 0),
-          modifier = Modifier.testTag("main_nav_rail"),
-        ) {
-          val railColors = NavigationRailItemDefaults.colors(
-            selectedIconColor = c.accent,
-            selectedTextColor = c.textPrimary,
-            unselectedIconColor = c.textSecondary,
-            unselectedTextColor = c.textPrimary,
-            indicatorColor = c.accentBg,
-          )
-          Spacer(Modifier.size(8.dp))
-          RailTabItem(BottomTab.HOME, uiState.currentTab, Icons.Filled.Home, Icons.Outlined.Home, railColors, viewModel::switchTab)
-          RailTabItem(BottomTab.PROJECTS, uiState.currentTab, Icons.Filled.Folder, Icons.Outlined.Folder, railColors, viewModel::switchTab)
-          NavigationRailItem(
-            selected = uiState.currentTab == BottomTab.INBOX,
-            onClick = { viewModel.switchTab(BottomTab.INBOX) },
-            icon = { InboxTabIcon(uiState.currentTab == BottomTab.INBOX, uiState.unreadCount) },
-            label = { Text(BottomTab.INBOX.title, style = Gl.type.badge) },
-            colors = railColors,
-            modifier = Modifier
-              .testTag("nav_item_inbox")
-              .semantics { contentDescription = if (uiState.unreadCount > 0) "Inbox, ${uiState.unreadCount} to-dos" else "Inbox" },
-          )
-        }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(c.border))
-      }
 
-      Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-        when {
-          !uiState.bootstrapped -> Unit
-          uiState.storageError != null -> FullScreenState {
-            StorageErrorState(
-              message = uiState.storageError ?: "",
-              onRetry = viewModel::retryBootstrap,
-              onReset = viewModel::resetSavedAccounts,
-            )
-          }
-          else -> {
-            Column(modifier = Modifier.fillMaxSize()) {
-              AnimatedVisibility(
-                visible = uiState.isOffline,
-                enter = expandVertically(),
-                exit = shrinkVertically(),
-              ) {
-                OfflineBanner(savedAtMs = uiState.offlineSnapshotSavedAtMs)
-              }
-              val reduced = Gl.reducedMotion
-              // Key AnimatedContent only on route/tab/depth so data updates never re-trigger screen transitions
-              // or recompose exiting screens.
-              val presentedState = remember { mutableStateOf(uiState) }
-              val activeKeyState = remember {
-                mutableStateOf(NavKey(uiState.destination, uiState.currentTab, uiState.backStack.size))
-              }
-              if (uiState.pendingDestination == null) {
-                presentedState.value = uiState
-                val nextKey = NavKey(uiState.destination, uiState.currentTab, uiState.backStack.size)
-                if (activeKeyState.value != nextKey) activeKeyState.value = nextKey
-              }
-              val activeKey = activeKeyState.value
-              AnimatedContent(
-                targetState = activeKey,
-                contentKey = { it.destination to it.tab },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                transitionSpec = {
-                  if (reduced) {
-                    fadeIn(glTween(GlMotion.MEDIUM, true)) togetherWith fadeOut(glTween(GlMotion.MEDIUM, true))
-                  } else {
-                    val direction = when {
-                      targetState.depth > initialState.depth -> 1
-                      targetState.depth < initialState.depth -> -1
-                      else -> if (targetState.tab.ordinal >= initialState.tab.ordinal) 1 else -1
-                    }
-                    ((slideInHorizontally(tween(340, easing = GlMotion.Standard)) { direction * it / 7 } +
-                      fadeIn(tween(280, delayMillis = 50))) togetherWith
-                      (slideOutHorizontally(tween(340, easing = GlMotion.Standard)) { -direction * it / 12 } +
-                        fadeOut(tween(240)))).using(SizeTransform(clip = false))
-                  }
-                },
-                label = "screen",
-              ) { navKey ->
-                val sceneState = remember(navKey) { mutableStateOf(presentedState.value) }
-                if (navKey == activeKey) sceneState.value = presentedState.value
-                Destination(
-                  uiState = sceneState.value,
-                  destination = navKey.destination,
-                  tab = navKey.tab,
-                  isExpanded = isExpanded,
-                  viewModel = viewModel,
-                  context = context,
-                  openSwitcher = openSwitcher,
-                  openServers = openServers,
-                  openAddServer = openAddServer,
-                  onAddServerConsumed = onAddServerConsumed,
-                )
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+          when {
+            !page.bootstrapped -> Unit
+            page.storageError != null -> FullScreenState {
+              StorageErrorState(
+                message = page.storageError,
+                onRetry = viewModel::retryBootstrap,
+                onReset = viewModel::resetSavedAccounts,
+              )
+            }
+            else -> {
+              Column(modifier = Modifier.fillMaxSize()) {
+                AnimatedVisibility(
+                  visible = page.isOffline,
+                  enter = expandVertically(animationSpec = glTween(GlMotion.MEDIUM, Gl.reducedMotion)),
+                  exit = shrinkVertically(animationSpec = glTween(GlMotion.FAST, Gl.reducedMotion)),
+                ) {
+                  OfflineBanner(savedAtMs = page.offlineSnapshotSavedAtMs)
+                }
+                NavigationPane(page, Modifier.weight(1f).fillMaxWidth()) { pane ->
+                  Destination(
+                    uiState = pane,
+                    destination = pane.destination,
+                    tab = pane.currentTab,
+                    isExpanded = isExpanded,
+                    viewModel = viewModel,
+                    context = context,
+                    openSwitcher = openSwitcher,
+                    openServers = openServers,
+                    openAddServer = openAddServer,
+                    onAddServerConsumed = onAddServerConsumed,
+                  )
+                }
               }
             }
           }
-        }
-      if (showOpening && uiState.pendingDestination != null) {
-        Surface(
-          modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-          shape = RoundedCornerShape(16.dp),
-          color = c.surface,
-          tonalElevation = 4.dp,
-        ) {
-          Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 4.dp)) {
-            // Polite live region: screen readers hear that the next screen is still loading.
-            Text(
-              "Opening…",
-              style = Gl.type.meta,
-              color = c.textSecondary,
-              modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-            TextButton(onClick = { viewModel.navigateBack() }) {
-              Text("Cancel", style = Gl.type.label, color = c.accent)
+          if (active && showOpening && uiState.pendingDestination != null) {
+            Surface(
+              modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+              shape = RoundedCornerShape(16.dp),
+              color = c.surface,
+              tonalElevation = 4.dp,
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 4.dp)) {
+                // Polite live region: screen readers hear that the next screen is still loading.
+                Text(
+                  "Opening…",
+                  style = Gl.type.meta,
+                  color = c.textSecondary,
+                  modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                TextButton(onClick = { viewModel.navigateBack() }) {
+                  Text("Cancel", style = Gl.type.label, color = c.accent)
+                }
+              }
             }
           }
         }
       }
     }
-  }
   }
 
   if (showSwitcher) {

@@ -20,13 +20,12 @@ object GlMotion {
 
   /** High-frequency feedback (press, color, selection) stays at or under 150ms. */
   const val FAST = 120
+  const val TAB = 160
   const val MEDIUM = 220
 
   const val PRESS_SCALE = 0.96f
 
-  /** Contextual icon swap: scale 0.25 → 1, opacity 0 → 1, blur 4dp → 0. */
-  const val ICON_ENTER_SCALE = 0.25f
-  const val ICON_ENTER_BLUR_DP = 4f
+  const val ICON_ENTER_SCALE = 0.8f
 
   /** Exits move a small fixed distance, never their full height. */
   const val EXIT_OFFSET_DP = 8

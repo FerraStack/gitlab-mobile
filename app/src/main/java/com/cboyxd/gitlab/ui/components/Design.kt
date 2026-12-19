@@ -1,8 +1,6 @@
 package com.cboyxd.gitlab.ui.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -89,12 +86,14 @@ fun Modifier.pressable(
   onClickLabel: String? = null,
   scaleOnPress: Boolean = true,
 ): Modifier = composed {
+  if (!scaleOnPress || !enabled || Gl.reducedMotion) {
+    return@composed this.clickable(enabled = enabled, role = role, onClickLabel = onClickLabel, onClick = onClick)
+  }
   val interaction = remember { MutableInteractionSource() }
   val pressed by interaction.collectIsPressedAsState()
-  val reduced = Gl.reducedMotion
   val scale by animateFloatAsState(
-    targetValue = if (pressed && scaleOnPress && enabled && !reduced) GlMotion.PRESS_SCALE else 1f,
-    animationSpec = glTween(GlMotion.FAST, reduced),
+    targetValue = if (pressed) GlMotion.PRESS_SCALE else 1f,
+    animationSpec = glTween(GlMotion.FAST, false),
     label = "press",
   )
   this
@@ -749,7 +748,7 @@ fun Avatar(url: String?, name: String, size: Dp, modifier: Modifier = Modifier) 
   }
 }
 
-/** Contextual icon swap: new icon scales 0.25 → 1, fades 0 → 1 and unblurs 4dp → 0. */
+/** A small scale and fade avoids rebuilding a blur filter on every frame. */
 @Composable
 fun SwapIcon(
   target: Boolean,
@@ -760,29 +759,29 @@ fun SwapIcon(
   tintOff: Color,
   modifier: Modifier = Modifier,
 ) {
-  val reduced = Gl.reducedMotion
+  if (Gl.reducedMotion) {
+    Icon(
+      imageVector = if (target) on else off,
+      contentDescription = contentDescription,
+      tint = if (target) tintOn else tintOff,
+      modifier = modifier,
+    )
+    return
+  }
   AnimatedContent(
     targetState = target,
     transitionSpec = {
-      if (reduced) {
-        fadeIn(glTween(GlMotion.FAST, false)) togetherWith fadeOut(glTween(GlMotion.FAST, false))
-      } else {
-        (scaleIn(glTween(GlMotion.MEDIUM, false), initialScale = GlMotion.ICON_ENTER_SCALE) + fadeIn(glTween(GlMotion.MEDIUM, false))) togetherWith
-          fadeOut(glTween(GlMotion.FAST, false, GlMotion.EaseOut))
-      }
+      val enter = scaleIn(glTween(GlMotion.MEDIUM, false), initialScale = GlMotion.ICON_ENTER_SCALE) +
+        fadeIn(glTween(GlMotion.FAST, false))
+      (enter togetherWith fadeOut(glTween(GlMotion.FAST, false, GlMotion.EaseOut))).using(null)
     },
     label = "icon-swap",
     modifier = modifier,
   ) { state ->
-    val blur by transition.animateDp(
-      transitionSpec = { glTween(GlMotion.MEDIUM, reduced) },
-      label = "icon-blur",
-    ) { phase -> if (phase == EnterExitState.PreEnter && !reduced) GlMotion.ICON_ENTER_BLUR_DP.dp else 0.dp }
     Icon(
       imageVector = if (state) on else off,
       contentDescription = contentDescription,
       tint = if (state) tintOn else tintOff,
-      modifier = Modifier.blur(blur),
     )
   }
 }

@@ -49,7 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -140,16 +140,19 @@ fun PipelineStatusBadge(status: String, modifier: Modifier = Modifier, showLabel
 @Composable
 private fun StatusIcon(style: StatusStyle, tint: Color, modifier: Modifier) {
   val spin = style.spins && !Gl.reducedMotion
-  val rotation = if (spin) {
+  val rotationLayer = if (spin) {
     val transition = rememberInfiniteTransition(label = "spin")
-    transition.animateFloat(
+    val rotation = transition.animateFloat(
       initialValue = 0f,
       targetValue = 360f,
       animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
       label = "rotation",
-    ).value
-  } else 0f
-  Icon(style.icon, contentDescription = null, tint = tint, modifier = modifier.size(14.dp).rotate(rotation))
+    )
+    // Read the angle only while updating the layer. A running pipeline must not
+    // recompose its icon sixty times a second.
+    Modifier.graphicsLayer { rotationZ = rotation.value }
+  } else Modifier
+  Icon(style.icon, contentDescription = null, tint = tint, modifier = modifier.size(14.dp).then(rotationLayer))
 }
 
 /** GitLab's issue states: open is green, closed is blue. */
