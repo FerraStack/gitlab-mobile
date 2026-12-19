@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.MergeType
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import com.cboyxd.gitlab.ui.theme.GlTile
 import androidx.compose.material.icons.outlined.Adjust
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -63,6 +62,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cboyxd.gitlab.ui.theme.Gl
+import com.cboyxd.gitlab.ui.theme.GlColors
 import com.cboyxd.gitlab.ui.theme.GlSpace
 import com.cboyxd.gitlab.ui.theme.TanukiLightOrange
 import com.cboyxd.gitlab.ui.theme.TanukiOrange
@@ -171,18 +171,21 @@ fun StateIcon(style: StatusStyle, modifier: Modifier = Modifier, size: Dp = 22.d
   Icon(style.icon, contentDescription = style.label, tint = fg, modifier = modifier.size(size))
 }
 
-/** Solid state pill with a white icon and label, as GitHub shows "Open" under a title. */
+/** Use the same fill and foreground for compact badges and detail headers. */
+internal fun stateColors(c: GlColors, tone: Tone): Pair<Color, Color> {
+  return when (tone) {
+    Tone.Success -> c.successSolid to Color.White
+    Tone.Danger -> c.dangerSolid to Color.White
+    Tone.Merged -> c.mergedSolid to Color.White
+    Tone.Info -> c.infoSolid to Color.White
+    Tone.Warning -> c.warningBg to c.warning
+    Tone.Neutral -> c.surface3 to c.textPrimary
+  }
+}
+
 @Composable
 fun StateBadge(style: StatusStyle, modifier: Modifier = Modifier) {
-  val c = Gl.colors
-  val fill = when (style.tone) {
-    Tone.Success -> c.successSolid
-    Tone.Merged -> c.mergedSolid
-    Tone.Danger -> c.dangerSolid
-    Tone.Info -> c.primarySolid
-    Tone.Warning -> c.warning
-    Tone.Neutral -> GlTile.gray
-  }
+  val (fill, fg) = stateColors(Gl.colors, style.tone)
   Row(
     modifier = modifier
       .clip(RoundedCornerShape(50))
@@ -191,9 +194,9 @@ fun StateBadge(style: StatusStyle, modifier: Modifier = Modifier) {
       .semantics(mergeDescendants = true) { contentDescription = style.label },
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(style.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+    Icon(style.icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
     androidx.compose.foundation.layout.Spacer(Modifier.width(5.dp))
-    Text(style.label, style = Gl.type.label, color = Color.White, maxLines = 1)
+    Text(style.label, style = Gl.type.label, color = fg, maxLines = 1)
   }
 }
 

@@ -53,8 +53,11 @@ class ThreadActionsTest {
     ),
   )
 
-  private fun show(canWrite: Boolean = true, dark: Boolean = true, resolved: Boolean = false, fontScale: Float = 1f) {
-    val state = Fakes.mergeRequestDetail().copy(discussions = Loadable(listOf(thread("t1", resolved)), loaded = true))
+  private fun show(
+    canWrite: Boolean = true, dark: Boolean = true, resolved: Boolean = false, fontScale: Float = 1f,
+    threads: List<GitLabDiscussion> = listOf(thread("t1", resolved)),
+  ) {
+    val state = Fakes.mergeRequestDetail().copy(discussions = Loadable(threads, loaded = true))
     restoration.setContent {
       AtFontScale(dark, fontScale) {
         MergeRequestDetailScreen(
@@ -81,6 +84,39 @@ class ThreadActionsTest {
   private fun scrollTo(tag: String) = rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
 
   @Test
+  fun jump_skips_system_messages_and_resolved_threads_without_resolving_anything() {
+    val activity = GitLabDiscussion("activity", notes = listOf(GitLabNote(id = 41, system = true)))
+    val resolved = List(5) { thread("done-$it", resolved = true) }
+    val open = List(6) { thread("open-$it", resolved = false) }
+    show(threads = listOf(activity) + resolved + open)
+    rule.onNodeWithText("First unresolved thread").assertIsDisplayed().performClick()
+    rule.onNodeWithTag("resolve_open-0").assertIsDisplayed()
+    assertTrue(resolves.isEmpty())
+    assertTrue(replies.isEmpty())
+  }
+
+  @Test
+  fun change_cards_stack_for_large_text() {
+    show(fontScale = 2f)
+    val files = rule.onNodeWithText("2 files changed", useUnmergedTree = true)
+    val history = rule.onNodeWithText("1 commit", useUnmergedTree = true)
+    files.assertIsDisplayed().assertTextNotCut()
+    history.assertIsDisplayed().assertTextNotCut()
+    assertTrue(files.fetchSemanticsNode().boundsInRoot.bottom < history.fetchSemanticsNode().boundsInRoot.top)
+  }
+
+  private fun captureSummary(dark: Boolean) {
+    show(dark = dark)
+    val theme = if (dark) "dark" else "light"
+    rule.onRoot().captureRoboImage(filePath = "src/test/screenshots/merge_request_review_$theme.png")
+    rule.onNodeWithText("2 comments").performClick()
+    rule.onNodeWithText("Conversation · 2").assertIsDisplayed()
+  }
+
+  @Test fun review_shortcuts_light() = captureSummary(dark = false)
+  @Test fun review_shortcuts_dark() = captureSummary(dark = true)
+
+  @Test
   fun `a thread can be resolved and reopened`() {
     show()
     scrollTo("resolve_t1")
@@ -92,6 +128,7 @@ class ThreadActionsTest {
   @Test
   fun `a resolved thread says so and offers to reopen`() {
     show(resolved = true)
+    rule.onNodeWithText("First unresolved thread").assertDoesNotExist()
     scrollTo("resolve_t1")
     assertTrue(rule.onAllNodesWithText("Resolved").fetchSemanticsNodes().isNotEmpty())
     rule.onNodeWithText("Unresolve").assertExists()

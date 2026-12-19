@@ -146,6 +146,14 @@ class DetailScreensTest {
   }
 
   @Test
+  fun `truncated diffs distinguish the file total from the partial line counts`() {
+    showMr(Fakes.mergeRequestDetail().copy(diffsTruncated = true, diffsTotalCount = 120))
+    rule.onNodeWithText("120 files changed").assertIsDisplayed()
+    rule.onNodeWithText("Partial diff").assertIsDisplayed()
+    rule.onNodeWithText("2 files changed").assertDoesNotExist()
+  }
+
+  @Test
   fun `files changed opens the diff view`() {
     showMr()
     scrollTo("2 files changed")

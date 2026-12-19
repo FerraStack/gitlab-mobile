@@ -57,25 +57,17 @@ import androidx.compose.ui.unit.dp
 import com.cboyxd.gitlab.data.model.GitLabAwardEmoji
 import com.cboyxd.gitlab.ui.components.GlIconAction
 import com.cboyxd.gitlab.ui.components.StatusStyle
-import com.cboyxd.gitlab.ui.components.Tone
+import com.cboyxd.gitlab.ui.components.stateColors
 import com.cboyxd.gitlab.ui.components.pressable
 import com.cboyxd.gitlab.ui.theme.Gl
 import com.cboyxd.gitlab.ui.theme.GlSpace
 
 // Pieces shared by the issue, merge request, commit, release and pipeline pages.
 
-/** Filled state pill ("Open", "Merged"): white on the solid status color, icon and label both. */
+/** State pill for detail headers. */
 @Composable
 internal fun DetailStatePill(style: StatusStyle, modifier: Modifier = Modifier) {
-  val c = Gl.colors
-  val (bg, fg) = when (style.tone) {
-    Tone.Success -> c.successSolid to Color.White
-    Tone.Danger -> c.dangerSolid to Color.White
-    Tone.Merged -> c.mergedSolid to Color.White
-    Tone.Info -> c.primarySolid to Color.White
-    Tone.Warning -> c.warningBg to c.warning
-    Tone.Neutral -> c.surface3 to c.textPrimary
-  }
+  val (bg, fg) = stateColors(Gl.colors, style.tone)
   Row(
     modifier = modifier
       .clip(RoundedCornerShape(50))
@@ -89,7 +81,7 @@ internal fun DetailStatePill(style: StatusStyle, modifier: Modifier = Modifier) 
   }
 }
 
-/** Branch or ref name in a blue monospace chip, as GitHub shows head → base. */
+/** Branch or ref name next to the source and target arrows. */
 @Composable
 internal fun DetailRefPill(name: String, modifier: Modifier = Modifier) {
   val c = Gl.colors
