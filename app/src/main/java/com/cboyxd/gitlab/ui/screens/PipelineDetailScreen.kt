@@ -1,19 +1,11 @@
 package com.cboyxd.gitlab.ui.screens
 
-import androidx.compose.ui.semantics.heading
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.Commit
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.text.selection.DisableSelection
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -34,15 +26,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.KeyboardDoubleArrowDown
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Commit
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -50,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -60,19 +57,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cboyxd.gitlab.data.api.formatGitLabTime
 import com.cboyxd.gitlab.data.model.GitLabJob
 import com.cboyxd.gitlab.data.model.GitLabPipeline
@@ -81,24 +81,22 @@ import com.cboyxd.gitlab.ui.components.FullScreenState
 import com.cboyxd.gitlab.ui.components.GlBadge
 import com.cboyxd.gitlab.ui.components.GlButton
 import com.cboyxd.gitlab.ui.components.GlButtonKind
-import com.cboyxd.gitlab.ui.components.GlCard
 import com.cboyxd.gitlab.ui.components.GlDivider
 import com.cboyxd.gitlab.ui.components.GlIconAction
 import com.cboyxd.gitlab.ui.components.GlTopBar
 import com.cboyxd.gitlab.ui.components.InlineError
 import com.cboyxd.gitlab.ui.components.LoadingState
-import com.cboyxd.gitlab.ui.components.MonoPill
 import com.cboyxd.gitlab.ui.components.PipelineStatusBadge
 import com.cboyxd.gitlab.ui.components.StateIcon
 import com.cboyxd.gitlab.ui.components.formatDuration
 import com.cboyxd.gitlab.ui.components.pipelineStatusStyle
-import com.cboyxd.gitlab.ui.components.pressable
+import com.cboyxd.gitlab.ui.components.toneColors
 import com.cboyxd.gitlab.ui.theme.CodeFont
 import com.cboyxd.gitlab.ui.theme.Gl
 import com.cboyxd.gitlab.ui.theme.GlSpace
 import com.cboyxd.gitlab.ui.viewmodel.JobDetailState
-import com.cboyxd.gitlab.ui.viewmodel.formatBytes
 import com.cboyxd.gitlab.ui.viewmodel.PipelineDetailState
+import com.cboyxd.gitlab.ui.viewmodel.formatBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -149,6 +147,10 @@ fun PipelineDetailScreen(
       pipeline == null -> FullScreenState { LoadingState(label = "Loading pipeline") }
       else -> {
         val jobsByStage = remember(state.jobs.data) { groupByStage(state.jobs.data) }
+        val scope = rememberCoroutineScope()
+        val reducedMotion = Gl.reducedMotion
+        val jobsAvailable = !state.jobs.initialLoading && jobsByStage.isNotEmpty()
+        val firstStage = 1 + if (state.pipeline.error != null) 1 else 0
         LazyColumn(
           state = listState,
           modifier = Modifier.fillMaxSize(),
@@ -163,6 +165,19 @@ fun PipelineDetailScreen(
               onCancel = { confirmCancel = true },
               onOpenCommit = onOpenCommit,
             )
+            if (jobsAvailable) {
+              StageNavigation(
+                stages = jobsByStage,
+                onJump = { index ->
+                  // Each preceding stage contributes its heading and one lazy item per job.
+                  val target = firstStage + index + jobsByStage.take(index).sumOf { it.second.size }
+                  scope.launch {
+                    if (reducedMotion) listState.scrollToItem(target) else listState.animateScrollToItem(target)
+                  }
+                },
+                onOpenJob = onOpenJob,
+              )
+            }
           }
           if (state.pipeline.error != null) {
             item(key = "refresh-error") {
@@ -192,18 +207,14 @@ fun PipelineDetailScreen(
             }
             else -> jobsByStage.forEach { (stage, jobs) ->
               item(key = "stage-$stage") { StageHeader(stage, jobs) }
-              item(key = "stage-jobs-$stage") {
-                Column(Modifier.background(Gl.colors.bg)) {
-                  jobs.forEachIndexed { index, job ->
-                    if (index > 0) GlDivider(inset = 52.dp)
-                    JobRow(
-                      job = job,
-                      onClick = { onOpenJob(job) },
-                      onPlay = if (canWrite && job.status == "manual") ({ onPlayJob(job) }) else null,
-                      busy = state.busy,
-                    )
-                  }
-                }
+              itemsIndexed(jobs, key = { _, job -> "job-${job.id}" }) { index, job ->
+                if (index > 0) GlDivider(inset = 52.dp)
+                JobRow(
+                  job = job,
+                  onClick = { onOpenJob(job) },
+                  onPlay = if (canWrite && job.status == "manual") ({ onPlayJob(job) }) else null,
+                  busy = state.busy,
+                )
               }
             }
           }
@@ -245,10 +256,10 @@ private fun PipelineHeader(
 ) {
   val c = Gl.colors
   val active = pipeline.status in ACTIVE_STATUSES
-  Column(Modifier.fillMaxWidth()) {
-    Column(Modifier.fillMaxWidth().padding(start = GlSpace.margin, end = GlSpace.margin, top = 8.dp, bottom = 20.dp)) {
+  Column(Modifier.fillMaxWidth().background(c.surface)) {
+    Column(Modifier.fillMaxWidth().padding(start = GlSpace.margin, end = GlSpace.margin, top = 8.dp, bottom = 12.dp)) {
       Text("Pipeline #${pipeline.id}", style = Gl.type.headline, color = c.textPrimary, modifier = Modifier.semantics { heading() })
-      Spacer(Modifier.height(14.dp))
+      Spacer(Modifier.height(8.dp))
       FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DetailStatePill(pipelineStatusStyle(pipeline.status))
         if (pipeline.ref.isNotBlank()) DetailRefPill(pipeline.ref, Modifier.align(Alignment.CenterVertically))
@@ -289,17 +300,65 @@ private fun PipelineHeader(
       pipeline.source?.let { "Triggered by ${humanSource(it)}" },
       pipeline.user?.username?.takeIf { it.isNotBlank() }?.let { "@$it" },
     ).joinToString(" · ")
-    if (trigger.isNotBlank() || pipeline.createdAt.isNotBlank()) {
-      GlDivider()
-      DetailRow(icon = Icons.Outlined.PlayCircleOutline, title = trigger.ifBlank { "Started" }, subtitle = pipeline.createdAt.takeIf { it.isNotBlank() })
-    }
     val timing = listOfNotNull(
       pipeline.duration?.toLong()?.takeIf { it > 0 }?.let { "Ran for ${formatDuration(it)}" },
       pipeline.queuedDuration?.toLong()?.takeIf { it > 0 }?.let { "queued ${formatDuration(it)}" },
     )
-    if (timing.isNotEmpty()) {
-      GlDivider()
-      DetailRow(icon = Icons.Outlined.Timer, title = timing.joinToString(" · "))
+    val whenAndHowLong = (listOf(pipeline.createdAt).filter { it.isNotBlank() } + timing).joinToString(" · ")
+    if (trigger.isNotBlank() || whenAndHowLong.isNotBlank()) {
+      Column(Modifier.padding(horizontal = GlSpace.margin, vertical = 10.dp)) {
+        if (trigger.isNotBlank()) Text(trigger, style = Gl.type.bodySmall, color = c.textPrimary)
+        if (whenAndHowLong.isNotBlank()) Text(whenAndHowLong, style = Gl.type.meta, color = c.textSecondary)
+      }
+    }
+  }
+}
+
+@Composable
+private fun StageNavigation(
+  stages: List<Pair<String, List<GitLabJob>>>,
+  onJump: (Int) -> Unit,
+  onOpenJob: (GitLabJob) -> Unit,
+) {
+  val c = Gl.colors
+  val firstFailure = stages.firstNotNullOfOrNull { (_, jobs) ->
+    jobs.firstOrNull { it.status == "failed" && !it.allowFailure }
+  }
+  if (firstFailure != null) {
+    Row(
+      modifier = Modifier.padding(horizontal = GlSpace.margin, vertical = 8.dp).fillMaxWidth()
+        .clip(RoundedCornerShape(12.dp)).background(c.dangerBg)
+        .clickable(role = Role.Button, onClickLabel = "Open job log") { onOpenJob(firstFailure) }
+        .heightIn(min = GlSpace.touch).padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      StateIcon(pipelineStatusStyle("failed"), size = 20.dp)
+      Text(
+        "Open log · ${firstFailure.name}", style = Gl.type.label, color = c.danger,
+        modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+      )
+      Icon(Icons.Outlined.ChevronRight, null, tint = c.danger)
+    }
+  }
+  if (stages.size < 2) return
+  Row(
+    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = GlSpace.margin, vertical = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    stages.forEachIndexed { index, (stage, jobs) ->
+      val style = pipelineStatusStyle(stageStatusOf(jobs))
+      val (fg, bg) = toneColors(style.tone)
+      Row(
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(bg)
+          .clickable(role = Role.Button, onClickLabel = "Go to $stage") { onJump(index) }
+          .heightIn(min = GlSpace.touch).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        StateIcon(style, size = 18.dp)
+        Text("${index + 1} · $stage", style = Gl.type.label, color = fg)
+      }
     }
   }
 }

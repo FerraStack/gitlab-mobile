@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onRoot
 import com.cboyxd.gitlab.ui.components.MarkdownContext
 import com.cboyxd.gitlab.ui.screens.HomeScreen
 import com.cboyxd.gitlab.ui.screens.ProjectDetailScreen
+import com.cboyxd.gitlab.ui.screens.PipelineDetailScreen
 import com.cboyxd.gitlab.ui.theme.GitLabTheme
 import com.cboyxd.gitlab.ui.viewmodel.GitLabUiState
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
@@ -62,6 +63,16 @@ class ScreenScreenshotTest {
     onOpenInBrowser = {},
   )
 
+  @Composable
+  private fun Pipeline() = PipelineDetailScreen(
+    state = Fakes.failedBuild(), canWrite = true, onBack = {}, onRetryLoad = {},
+    onRetryPipeline = {}, onCancel = {}, onOpenJob = {}, onOpenCommit = {}, onOpenInBrowser = {},
+  )
+
+  @Test fun home_review_dark() = capture("home_review", dark = true) { Home(Fakes.reviewState()) }
+  @Test fun home_review_light() = capture("home_review", dark = false) { Home(Fakes.reviewState()) }
+  @Test fun pipeline_failed_dark() = capture("pipeline_failed", dark = true) { Pipeline() }
+  @Test fun pipeline_failed_light() = capture("pipeline_failed", dark = false) { Pipeline() }
   @Test fun home_signed_in_dark() = capture("home_signed_in", dark = true) { Home(Fakes.signedInState()) }
   @Test fun home_signed_in_light() = capture("home_signed_in", dark = false) { Home(Fakes.signedInState()) }
   @Test fun home_guest_dark() = capture("home_guest", dark = true) { Home(Fakes.guestState()) }

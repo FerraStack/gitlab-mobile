@@ -5,7 +5,10 @@ import com.cboyxd.gitlab.data.model.GitLabCommit
 import com.cboyxd.gitlab.data.model.GitLabFileDiff
 import com.cboyxd.gitlab.data.model.GitLabInstance
 import com.cboyxd.gitlab.data.model.GitLabIssue
+import com.cboyxd.gitlab.data.model.GitLabJob
+import com.cboyxd.gitlab.data.model.GitLabPipeline
 import com.cboyxd.gitlab.data.model.GitLabLabel
+import com.cboyxd.gitlab.ui.viewmodel.PipelineDetailState
 import com.cboyxd.gitlab.data.model.GitLabMergeRequest
 import com.cboyxd.gitlab.data.model.GitLabNote
 import com.cboyxd.gitlab.data.model.GitLabReferences
@@ -83,6 +86,33 @@ object Fakes {
     pipelines = Loadable(emptyList(), loaded = true),
     groups = Loadable(emptyList(), loaded = true),
     activity = Loadable(emptyList(), loaded = true),
+  )
+
+  fun reviewState() = signedInState().copy(
+    pipelines = Loadable(listOf(failedPipeline), loaded = true),
+    mergeRequests = Loadable(
+      listOf(mergeRequest(12, "Fix the launch button on tablets").copy(
+        author = GitLabUser(id = 2, username = "river"), reviewers = listOf(user),
+      )), loaded = true,
+    ),
+  )
+
+  private val failedPipeline = GitLabPipeline(
+    id = 145, projectId = 1, status = "failed", ref = "fix-launch", sha = "e54d08af1d",
+    source = "push", user = user, duration = 142.0, createdAt = "8m ago",
+  )
+
+  fun failedBuild() = PipelineDetailState(
+    projectId = 1, pipelineId = 145, pipeline = Loadable(failedPipeline, loaded = true),
+    jobs = Loadable(
+      listOf(
+        GitLabJob(id = 1, name = "assemble", stage = "build", status = "success"),
+        GitLabJob(id = 2, name = "lint", stage = "test", status = "success"),
+        GitLabJob(id = 3, name = "tablet-tests", stage = "test", status = "failed"),
+        GitLabJob(id = 4, name = "preview", stage = "deploy", status = "skipped"),
+      ),
+      loaded = true,
+    ),
   )
 
   fun projectState(): ProjectDetailState {
