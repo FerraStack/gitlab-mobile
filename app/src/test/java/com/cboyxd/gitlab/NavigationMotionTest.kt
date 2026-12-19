@@ -8,6 +8,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -73,9 +74,15 @@ class NavigationMotionTest {
   }
 
   private fun move(next: GitLabUiState, elapsed: Long = 64) {
-    rule.runOnIdle { state = next }
-    rule.mainClock.advanceTimeBy(elapsed)
+    // A paused test clock does not pump Android's global snapshot write observer.
+    // Commit before the frame, then let the real Scaffold subcompose its content.
+    rule.runOnIdle { Snapshot.withMutableSnapshot { state = next } }
+    rule.mainClock.advanceTimeByFrame()
     rule.waitForIdle()
+    if (elapsed > 16) {
+      rule.mainClock.advanceTimeBy(elapsed - 16)
+      rule.waitForIdle()
+    }
   }
 
   @Test fun pushing_and_popping_preserve_both_viewports_during_the_transition() {
