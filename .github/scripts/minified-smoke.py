@@ -433,6 +433,10 @@ class Smoke:
         self.adb("install", "-r", "-g", str(apk), timeout=300)
         if "package:" not in self.shell("pm", "path", PACKAGE, check=False):
             raise SmokeFailure(f"{PACKAGE} did not install")
+        # On a manually dispatched run, start Compose with normal motion, including
+        # the first read of the system scale. PR and notification tests are unchanged.
+        if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+            self.shell("settings", "put", "global", "animator_duration_scale", "1")
         self.shell("logcat", "-c", check=False)
 
     def launch(self) -> None:
@@ -462,6 +466,8 @@ class Smoke:
         self.step("first dashboard refresh reaches the fixture", self.first_refresh)
         self.step("Inbox shows the fixture to-do", self.inbox)
         self.step("Home, Inbox and Projects visits, twice", self.traverse)
+        if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+            self.step("animated tabs, Issues and Back, at normal speed", self.motion)
         self.step("Home Refresh action asks every dashboard route again", self.home_refresh)
         self.step("offline restart shows the snapshot banner and the cached to-do", self.offline_restart)
 
@@ -536,6 +542,59 @@ class Smoke:
             self.wait("the fixture to-do in Inbox again", lambda r: find(r, contains=TODO_TITLE), 60)
             self.assert_running("the Inbox screen")
         self.tab("nav_item_home", "Home")
+
+    def motion(self) -> None:
+        """Profile the warmed-up minified UI. Record a separate pass, never the measured frames."""
+        scale = self.shell("settings", "get", "global", "animator_duration_scale").strip()
+        if scale not in ("1", "1.0"):
+            raise SmokeFailure(f"Expected normal animation duration, got {scale}")
+        issues = self.wait("Issues on Home", lambda r: find(r, text="Issues"), 30)
+
+        def details() -> None:
+            self.tap(issues)
+            self.wait("the Issues screen", lambda r: find(r, desc="Search issues"), 30)
+            self.shell("input", "keyevent", "KEYCODE_BACK")
+            self.wait("Home after Back", lambda r: find(r, res="nav_item_home", selected=True), 30)
+
+        details()
+        self.frame("motion-home")
+        routes = ("Projects", "Inbox", "Home")
+        self.shell("dumpsys", "gfxinfo", PACKAGE, "reset")
+        for title in routes:
+            self.tab(f"nav_item_{title.lower()}", title)
+        details()
+        report = self.shell("dumpsys", "gfxinfo", PACKAGE, "framestats")
+        (self.out / "motion-frames.txt").write_text(redact(report))
+        if not re.search(r"Total frames rendered:\s*[1-9]", report):
+            raise SmokeFailure("No rendered frames for the motion traversal")
+
+        # Only synthetic signed-in data is on screen. No keyboard or sign-in is recorded.
+        root = self.dump()
+        tabs = [find(root, res=f"nav_item_{t.lower()}") for t in routes]
+        if any(node is None for node in tabs):
+            raise SmokeFailure("Missing tab controls on Home after motion traversal")
+        path = "/sdcard/navigation.mp4"
+        with subprocess.Popen(
+            ["adb", "shell", "screenrecord", "--size", "720x1600", "--time-limit", "12",
+             "--bit-rate", "4000000", path], stdin=subprocess.DEVNULL,
+        ) as recorder:
+            try:
+                time.sleep(1.2)
+                for node in tabs:
+                    self.tap(node)
+                    time.sleep(1.2)
+                self.tap(issues)
+                time.sleep(1.5)
+                self.shell("input", "keyevent", "KEYCODE_BACK")
+                recorder.wait(timeout=30)
+            finally:
+                if recorder.poll() is None:
+                    recorder.terminate()
+        if recorder.returncode == 0:
+            self.adb("pull", path, str(self.out / "navigation.mp4"))
+        else:
+            print("::warning::Screen recording unavailable. See motion-frames.txt for the unrecorded pass.")
+        self.wait("Home after the capture", lambda r: find(r, res="nav_item_home", selected=True), 30)
 
     def home_refresh(self, window_s: float = 45, settle_s: float = 10) -> None:
         # The Refresh action runs the dashboard refresh. The notification poll asks only for /todos every 60 s,
