@@ -1,10 +1,10 @@
 package com.cboyxd.gitlab.ui
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.cboyxd.gitlab.ui.theme.Gl
 import com.cboyxd.gitlab.ui.theme.GlMotion
 import com.cboyxd.gitlab.ui.theme.glTween
@@ -76,32 +77,42 @@ private fun <K> Scene(
     Box(modifier) { key(target) { content(state, true) } }
     return
   }
-  AnimatedContent(
-    targetState = target,
-    modifier = modifier.clipToBounds(),
-    transitionSpec = {
-      val distance = offset?.invoke(initialState, targetState) ?: 0
-      val opacity = fadeIn(glTween(GlMotion.TAB, false))
-      val enter = if (distance == 0) opacity else
-        opacity + slideInHorizontally(glTween(GlMotion.MEDIUM, false)) { distance }
-      // Only the incoming page moves. Both layers keep their final constraints throughout.
-      (enter togetherWith fadeOut(glTween(GlMotion.FAST, false, GlMotion.EaseOut))).using(null)
-    },
-    label = if (offset == null) "tab" else "page",
-  ) { scene ->
-    val active = scene == target
-    val data = presented(state, freeze = !active)
-    // Clearing accessibility actions alone leaves touch targets on the fading layer.
-    // Keep the handler in the same hit path from down to up, even if navigation starts mid-press.
-    val interactive = rememberUpdatedState(active)
-    val surface = Modifier.fillMaxSize().pointerInput(Unit) {
-      awaitPointerEventScope {
-        while (true) {
-          val event = awaitPointerEvent(PointerEventPass.Initial)
-          if (!interactive.value) event.changes.forEach { it.consume() }
+  // A reversal can reuse a still-visible child. Give the selected child an explicit
+  // top layer, even on Home -> Projects -> Home within the duration of one fade.
+  // Never draw more than the last two destinations, even during rapid repeats.
+  val committed = remember { mutableStateOf(target) }
+  val previous = remember(target) { committed.value }
+  SideEffect { committed.value = target }
+  val distance = offset?.invoke(previous, target) ?: 0
+  val opacity = fadeIn(glTween(GlMotion.TAB, false))
+  val enter = if (distance == 0) opacity else
+    opacity + slideInHorizontally(glTween(GlMotion.MEDIUM, false)) { distance }
+  val scenes = if (previous == target) listOf(target) else listOf(previous, target)
+  Box(modifier.clipToBounds()) {
+    for (scene in scenes) key(scene) {
+      val active = scene == target
+      val visibility = remember { MutableTransitionState(previous == target) }
+      visibility.targetState = active
+      AnimatedVisibility(
+        visibleState = visibility,
+        modifier = Modifier.fillMaxSize().zIndex(if (active) 1f else 0f),
+        enter = enter,
+        exit = fadeOut(glTween(GlMotion.FAST, false, GlMotion.EaseOut)),
+        label = if (offset == null) "tab" else "page",
+      ) {
+        val data = presented(state, freeze = !active)
+        // Keep the same hit path from down to up, even if navigation starts mid-press.
+        val interactive = rememberUpdatedState(active)
+        val surface = Modifier.fillMaxSize().pointerInput(Unit) {
+          awaitPointerEventScope {
+            while (true) {
+              val event = awaitPointerEvent(PointerEventPass.Initial)
+              if (!interactive.value) event.changes.forEach { it.consume() }
+            }
+          }
         }
+        Box(if (active) surface else surface.clearAndSetSemantics {}) { content(data, active) }
       }
     }
-    Box(if (active) surface else surface.clearAndSetSemantics {}) { content(data, active) }
   }
 }
