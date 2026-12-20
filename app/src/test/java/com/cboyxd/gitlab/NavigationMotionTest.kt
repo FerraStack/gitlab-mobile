@@ -153,6 +153,19 @@ class NavigationMotionTest {
     assertEquals("Tap reached a page that is fading out", 2, homeTaps)
   }
 
+  @Test fun navigating_during_a_press_cancels_it_and_a_quick_return_is_interactive() {
+    show()
+    rule.onRoot().performTouchInput { down(center) }
+    move(home.copy(currentTab = BottomTab.PROJECTS))
+    rule.onRoot().performTouchInput { up() }
+    rule.waitForIdle()
+    assertEquals("An interrupted press must not click through", 0, homeTaps)
+    move(home, elapsed = 48)
+    rule.onRoot().performTouchInput { click(center) }
+    rule.waitForIdle()
+    assertEquals("The selected tab must accept input immediately", 1, homeTaps)
+  }
+
   @Test fun reduced_motion_replaces_both_kinds_of_content_in_one_frame() {
     show(reduced = true)
     move(home.copy(currentTab = BottomTab.INBOX), elapsed = 16)

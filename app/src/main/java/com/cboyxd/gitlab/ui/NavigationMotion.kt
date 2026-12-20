@@ -13,8 +13,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -88,7 +91,17 @@ private fun <K> Scene(
   ) { scene ->
     val active = scene == target
     val data = presented(state, freeze = !active)
-    val semantics = if (active) Modifier else Modifier.clearAndSetSemantics {}
-    Box(Modifier.fillMaxSize().then(semantics)) { content(data, active) }
+    // Clearing accessibility actions alone leaves touch targets on the fading layer.
+    // Keep the handler in the same hit path from down to up, even if navigation starts mid-press.
+    val interactive = rememberUpdatedState(active)
+    val surface = Modifier.fillMaxSize().pointerInput(Unit) {
+      awaitPointerEventScope {
+        while (true) {
+          val event = awaitPointerEvent(PointerEventPass.Initial)
+          if (!interactive.value) event.changes.forEach { it.consume() }
+        }
+      }
+    }
+    Box(if (active) surface else surface.clearAndSetSemantics {}) { content(data, active) }
   }
 }
