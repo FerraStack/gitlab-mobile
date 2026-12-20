@@ -3,6 +3,7 @@ package com.cboyxd.gitlab
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -46,7 +47,13 @@ class RunPipelineTest {
     rule.mainClock.autoAdvance = false
   }
 
-  private fun settle() = rule.mainClock.advanceTimeBy(600)
+  private fun settle() {
+    // The callback can update submission outside a composition. Flush its invalidation
+    // before advancing the paused clock so the frame renders the new form state.
+    rule.runOnIdle { Snapshot.sendApplyNotifications() }
+    rule.mainClock.advanceTimeBy(600)
+    rule.waitForIdle()
+  }
 
   private fun showSection(canWrite: Boolean = true) = rule.setContent {
     GitLabTheme(darkTheme = true, reducedMotion = true) {
@@ -159,6 +166,8 @@ class RunPipelineTest {
     settle()
     rule.onNodeWithTag("run_pipeline_confirm").performClick()
     settle()
+    assertEquals(listOf("main"), runs)
+    assertEquals(FormSubmission.Failed("Reference not found"), submission)
     rule.onNodeWithText("Reference not found").assertExists()
   }
 
