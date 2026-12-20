@@ -1,5 +1,6 @@
 package com.cboyxd.gitlab
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -11,7 +12,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.cboyxd.gitlab.data.model.GitLabInstance
@@ -40,6 +44,7 @@ class NavigationMotionTest {
   private val heights = mutableMapOf<String, Int>()
   private val mounted = mutableSetOf<String>()
   private var barMounts = 0
+  private var homeTaps = 0
 
   private fun show(reduced: Boolean = false) {
     rule.mainClock.autoAdvance = false
@@ -61,7 +66,9 @@ class NavigationMotionTest {
                 mounted.add(name)
                 onDispose { mounted.remove(name) }
               }
-              Box(Modifier.fillMaxSize().onSizeChanged { heights[name] = it.height }) {
+              // An action on Home, empty space in the same position on the next screen.
+              val target = if (name == "Home") Modifier.clickable { homeTaps++ } else Modifier
+              Box(Modifier.fillMaxSize().onSizeChanged { heights[name] = it.height }.then(target)) {
                 Text("$name ${pane.searchQuery}")
               }
             }
@@ -123,6 +130,27 @@ class NavigationMotionTest {
     assertEquals(1, barMounts)
     assertEquals(setOf("Home"), mounted)
     rule.onNodeWithText("Home original").assertExists()
+  }
+
+  @Test fun a_quick_second_tap_cannot_trigger_an_action_on_the_fading_screen() {
+    show()
+    fun tapCenter() {
+      rule.onRoot().performTouchInput { click(center) }
+      rule.waitForIdle()
+    }
+    tapCenter()
+    assertEquals(1, homeTaps)
+    move(home.copy(currentTab = BottomTab.PROJECTS))
+    assertTrue("Home" in mounted)
+    tapCenter()
+    assertEquals("Tap reached a tab that is fading out", 1, homeTaps)
+    move(home, elapsed = 400)
+    tapCenter()
+    assertEquals(2, homeTaps)
+    move(issues)
+    assertTrue("Home" in mounted)
+    tapCenter()
+    assertEquals("Tap reached a page that is fading out", 2, homeTaps)
   }
 
   @Test fun reduced_motion_replaces_both_kinds_of_content_in_one_frame() {
